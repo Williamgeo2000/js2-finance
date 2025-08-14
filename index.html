@@ -1,0 +1,1904 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JS² Finance App</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary': '#4f46e5',
+                        'primary-dark': '#4338ca',
+                        'secondary': '#6366f1',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+    <!-- Chart.js and jsPDF are now loaded as regular scripts to avoid module import errors -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-gray-100 font-sans antialiased text-gray-800">
+
+    <!-- Loading Spinner Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center z-50 hidden">
+        <svg class="animate-spin h-10 w-10 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+    </div>
+
+    <!-- Custom Modal for Alerts and Confirmations -->
+    <div id="custom-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-1/3">
+            <h3 id="modal-title" class="text-lg font-bold mb-4"></h3>
+            <p id="modal-message" class="text-gray-700 mb-6"></p>
+            <div id="modal-actions" class="flex justify-end space-x-2">
+                <button id="modal-cancel" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors">Cancel</button>
+                <button id="modal-confirm" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">Confirm</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Dues List Modal -->
+    <div id="dues-modal-view" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-1/2 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="dues-modal-title" class="text-xl font-bold">Dues for a selected date</h3>
+                <button id="close-dues-modal-btn" class="text-gray-500 hover:text-gray-700 transition-colors text-2xl">&times;</button>
+            </div>
+            <div id="dues-modal-list" class="space-y-2">
+                <!-- Dues will be dynamically inserted here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div id="app-container" class="min-h-screen flex flex-col">
+
+        <!-- Header -->
+        <header class="bg-white shadow-md p-4 flex items-center justify-between">
+            <div class="flex items-center">
+                <button id="hamburger-btn" class="text-gray-500 hover:text-gray-700 md:hidden mr-4">
+                    <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path>
+                    </svg>
+                </button>
+                <h1 class="text-2xl font-bold text-primary">JS² Finance</h1>
+            </div>
+            <div class="flex items-center space-x-4">
+                <span id="user-info" class="text-sm font-medium text-gray-600"></span>
+                <button id="logout-btn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors hidden">Logout</button>
+            </div>
+        </header>
+
+        <!-- Main content area, including sidebar and dashboard views -->
+        <main class="flex-1 flex">
+            <!-- Authentication Form (Shown by default, hidden on login) -->
+            <div id="auth-section" class="flex-1 flex items-center justify-center min-h-full">
+                <div class="bg-white p-8 rounded-xl shadow-lg w-11/12 md:w-96">
+                    <h2 class="text-2xl font-bold text-center mb-6">Login to JS² Finance</h2>
+                    <form id="login-form">
+                        <div class="mb-4">
+                            <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
+                            <input type="email" id="email" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary p-2">
+                        </div>
+                        <div class="mb-6">
+                            <label for="password" class="block text-sm font-medium text-gray-700">Password</label>
+                            <input type="password" id="password" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-primary focus:ring-primary p-2">
+                        </div>
+                        <button type="submit" class="w-full bg-primary text-white py-2 rounded-lg font-semibold hover:bg-primary-dark transition-colors">Login</button>
+                    </form>
+                    <div id="login-error" class="text-red-500 text-sm mt-4 text-center hidden"></div>
+                </div>
+            </div>
+
+            <!-- Main App Content Container (Hidden by default) -->
+            <div id="main-app-container" class="flex-1 flex hidden">
+                <!-- Sidebar Navigation -->
+                <aside id="sidebar" class="fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:flex flex-col w-64 bg-white shadow-lg p-6 min-h-full transition-transform duration-300 ease-in-out z-40">
+                    <nav class="flex-1 flex flex-col space-y-2">
+                        <button id="nav-dashboard" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Dashboard</button>
+                        <button id="nav-customers" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Customers</button>
+                        <button id="nav-calendar" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Calendar</button>
+                        <button id="nav-quotation" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Quotation</button>
+                        <button id="nav-users" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors admin-only">User Management</button>
+                        <button id="nav-gps" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors admin-only">GPS Tracking</button>
+                    </nav>
+                </aside>
+
+                <!-- Main Content Area -->
+                <div id="main-content-area" class="flex-1 p-4 md:p-8">
+                    <!-- All view content is now inside this container -->
+                    
+                    <!-- Dashboard View -->
+                    <div id="view-dashboard" class="view-content hidden p-6 bg-white rounded-xl shadow-lg">
+                        <h2 class="text-2xl font-bold mb-4">Dashboard</h2>
+                        <!-- Admin Dashboard -->
+                        <div id="admin-dashboard-view" class="admin-only grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                            <div class="bg-blue-100 p-6 rounded-lg shadow-md">
+                                <p class="text-sm text-gray-600">Total Loans</p>
+                                <p id="total-loans" class="text-3xl font-bold text-blue-600 mt-1">0</p>
+                            </div>
+                            <div class="bg-green-100 p-6 rounded-lg shadow-md">
+                                <p class="text-sm text-gray-600">Total Collected</p>
+                                <p id="total-collected" class="text-3xl font-bold text-green-600 mt-1">0</p>
+                            </div>
+                            <div class="bg-yellow-100 p-6 rounded-lg shadow-md">
+                                <p class="text-sm text-gray-600">Total Pending</p>
+                                <p id="total-pending" class="text-3xl font-bold text-yellow-600 mt-1">0</p>
+                            </div>
+                            <div class="bg-red-100 p-6 rounded-lg shadow-md">
+                                <p class="text-sm text-gray-600">Total Overdue</p>
+                                <p id="total-overdue" class="text-3xl font-bold text-red-600 mt-1">0</p>
+                            </div>
+                        </div>
+
+                        <!-- Collector Dashboard -->
+                        <div id="collector-dashboard-view" class="collector-only mb-8">
+                            <h3 class="text-xl font-semibold mb-4">Your Performance</h3>
+                            <p id="collector-stats" class="text-lg text-gray-700"></p>
+                        </div>
+
+                        <div id="dashboard-charts" class="admin-only">
+                            <h3 class="text-xl font-semibold mb-4">Visual Analytics</h3>
+                            <div class="bg-gray-50 p-4 rounded-lg">
+                                <canvas id="loan-status-chart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Customers View -->
+                    <div id="view-customers" class="view-content hidden p-6 bg-white rounded-xl shadow-lg">
+                        <h2 class="text-2xl font-bold mb-4">Customer Management</h2>
+                        <div class="flex flex-col md:flex-row justify-between items-center mb-4 space-y-4 md:space-y-0">
+                            <div class="w-full md:w-1/2">
+                                <input type="text" id="customer-search" placeholder="Search by name, account number, or mobile..." class="w-full rounded-md border-gray-300 shadow-sm p-2 focus:border-primary focus:ring-primary">
+                            </div>
+                            <button id="add-customer-btn" class="px-4 py-2 bg-primary text-white rounded-lg font-semibold hover:bg-primary-dark transition-colors">Add New Customer</button>
+                        </div>
+
+                        <!-- Customer List Table -->
+                        <div class="overflow-x-auto bg-white rounded-lg shadow-md">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Account No.</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Location</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Loan Amount</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="customers-table-body" class="bg-white divide-y divide-gray-200">
+                                    <!-- Customer rows will be dynamically inserted here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    
+                    <!-- Add/Edit Customer Modal -->
+                    <div id="customer-modal-view" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
+                        <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-2/3 max-h-[90vh] overflow-y-auto">
+                            <h3 id="customer-modal-title" class="text-xl font-bold mb-4">Add New Customer</h3>
+                            <form id="customer-form">
+                                <input type="hidden" id="customer-id">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div class="col-span-1">
+                                        <label class="block text-sm font-medium text-gray-700">Account Number</label>
+                                        <input type="text" id="account-number" readonly class="mt-1 block w-full rounded-md bg-gray-100 border-gray-300 shadow-sm p-2" placeholder="Generated on save">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="name" class="block text-sm font-medium text-gray-700">Name</label>
+                                        <input type="text" id="name" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="location" class="block text-sm font-medium text-gray-700">Location</label>
+                                        <input type="text" id="location" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="mobile" class="block text-sm font-medium text-gray-700">Mobile Number</label>
+                                        <input type="tel" id="mobile" required pattern="\d{10}" title="Mobile number must be 10 digits" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="loan-amount" class="block text-sm font-medium text-gray-700">Loan Amount</label>
+                                        <input type="number" id="loan-amount" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="loan-purpose" class="block text-sm font-medium text-gray-700">Purpose of Loan</label>
+                                        <select id="loan-purpose" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                            <option value="">Select a purpose</option>
+                                            <option value="personal_loan">Personal Loan</option>
+                                            <option value="vehicle_loan">Vehicle Loan</option>
+                                            <option value="home_loan">Home Loan</option>
+                                            <option value="business_loan">Business Loan</option>
+                                            <option value="education_loan">Education Loan</option>
+                                            <option value="other">Other</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="loan-date" class="block text-sm font-medium text-gray-700">Loan Date</label>
+                                        <input type="date" id="loan-date" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="security-name" class="block text-sm font-medium text-gray-700">Security Name</label>
+                                        <input type="text" id="security-name" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="security-relationship" class="block text-sm font-medium text-gray-700">Security Relationship</label>
+                                        <select id="security-relationship" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                            <option value="">Select a relationship</option>
+                                            <option value="mother">Mother</option>
+                                            <option value="father">Father</option>
+                                            <option value="son">Son</option>
+                                            <option value="daughter">Daughter</option>
+                                            <option value="son_in_law">Son-in-law</option>
+                                            <option value="daughter_in_law">Daughter-in-law</option>
+                                            <option value="neighbour">Neighbour</option>
+                                            <option value="friend">Friend</option>
+                                            <option value="wife">Wife</option>
+                                            <option value="husband">Husband</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label for="security-mobile" class="block text-sm font-medium text-gray-700">Security Mobile No.</label>
+                                        <input type="tel" id="security-mobile" pattern="\d{10}" title="Mobile number must be 10 digits" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    </div>
+                                </div>
+                                <div class="mt-6 flex justify-end space-x-2">
+                                    <button type="button" id="close-customer-modal-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg font-semibold hover:bg-primary-dark transition-colors">Save Customer</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                    
+                    <!-- New Customer Summary View -->
+                    <div id="view-customer-summary" class="view-content hidden p-6 bg-white rounded-xl shadow-lg">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 id="customer-summary-title" class="text-2xl font-bold">Customer Summary</h2>
+                            <button id="back-to-customers-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg font-semibold hover:bg-gray-300 transition-colors">Back to Customers</button>
+                        </div>
+                        <div id="summary-content" class="space-y-4">
+                            <!-- Summary details will be dynamically injected here -->
+                        </div>
+                        <div class="mt-6 flex justify-end">
+                            <button id="generate-summary-pdf-btn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-semibold">Generate Summary PDF</button>
+                        </div>
+                    </div>
+
+                    <!-- Customer Ledger Modal -->
+                    <div id="ledger-modal-view" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
+                        <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-3/4 max-h-[90vh] overflow-y-auto">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 id="ledger-modal-title" class="text-xl font-bold">Customer Ledger</h3>
+                                <button id="close-ledger-modal-btn" class="text-gray-500 hover:text-gray-700 transition-colors text-2xl">&times;</button>
+                            </div>
+                            <div id="customer-details" class="bg-gray-50 p-4 rounded-lg mb-4"></div>
+                            <div id="ledger-timeline" class="mb-4 space-y-4">
+                                <!-- Ledger entries will be inserted here -->
+                            </div>
+                            <form id="add-payment-form" class="mt-4 p-4 border-t border-gray-200">
+                                <h4 class="font-semibold text-lg mb-2">Add New Payment</h4>
+                                <div class="flex space-x-2">
+                                    <input type="number" id="payment-amount" placeholder="Amount" required class="flex-grow rounded-md border-gray-300 p-2">
+                                    <button type="submit" class="px-4 py-2 bg-green-500 text-white rounded-lg font-semibold hover:bg-green-600 transition-colors">Add Payment</button>
+                                </div>
+                            </form>
+                            <div class="mt-4 flex justify-end space-x-2">
+                                <button id="generate-receipt-btn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-semibold">Generate Receipt PDF</button>
+                                <button id="whatsapp-share-btn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-semibold">WhatsApp Share</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Calendar View -->
+                    <div id="view-calendar" class="view-content hidden p-6 bg-white rounded-xl shadow-lg">
+                        <h2 class="text-2xl font-bold mb-4">Upcoming Dues Calendar</h2>
+                        <div class="flex items-center justify-between mb-4">
+                            <button id="prev-month" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">&lt;</button>
+                            <h3 id="current-month-year" class="text-xl font-semibold"></h3>
+                            <button id="next-month" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">&gt;</button>
+                        </div>
+                        <div id="calendar-grid" class="grid grid-cols-7 gap-1 text-center text-sm">
+                            <!-- Days of the week -->
+                            <div class="font-bold text-gray-500">Sun</div>
+                            <div class="font-bold text-gray-500">Mon</div>
+                            <div class="font-bold text-gray-500">Tue</div>
+                            <div class="font-bold text-gray-500">Wed</div>
+                            <div class="font-bold text-gray-500">Thu</div>
+                            <div class="font-bold text-gray-500">Fri</div>
+                            <div class="font-bold text-gray-500">Sat</div>
+                            <!-- Calendar days will be inserted here -->
+                        </div>
+                        <div id="dues-list-container" class="mt-6">
+                            <!-- A placeholder div for the dues list. The previous version directly manipulated a section, this new approach uses a dedicated, hidden container to avoid conflicts and improve management. -->
+                        </div>
+                    </div>
+
+                    <!-- Quotation View -->
+                    <div id="view-quotation" class="view-content hidden p-6 bg-white rounded-xl shadow-lg">
+                        <h2 class="text-2xl font-bold mb-4">Loan Quotation Calculator</h2>
+                        <p class="text-gray-600 mb-6">Calculate loan repayment details instantly.</p>
+                        <div class="bg-gray-50 p-6 rounded-lg shadow-sm max-w-md mx-auto">
+                            <form id="quotation-form">
+                                <div class="mb-4">
+                                    <label for="loan-amount-quotation" class="block text-sm font-medium text-gray-700">Loan Amount (₹)</label>
+                                    <input type="number" id="loan-amount-quotation" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" required>
+                                </div>
+                                <button type="submit" class="w-full bg-secondary text-white py-2 rounded-lg font-semibold hover:bg-indigo-600 transition-colors">Calculate</button>
+                            </form>
+                            <div id="quotation-result" class="mt-6 space-y-2">
+                                <!-- Results will be dynamically inserted here -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- User Management View (Admin only) -->
+                    <div id="view-users" class="view-content hidden p-6 bg-white rounded-xl shadow-lg admin-only">
+                        <h2 class="text-2xl font-bold mb-4">User Management</h2>
+                        <button id="add-user-btn" class="px-4 py-2 bg-primary text-white rounded-lg font-semibold hover:bg-primary-dark transition-colors mb-4">Add New User</button>
+                        <div id="user-list" class="space-y-4">
+                            <!-- User cards will be inserted here -->
+                        </div>
+                    </div>
+
+                    <!-- Add User Modal -->
+                    <div id="user-modal-view" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
+                        <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-1/3">
+                            <h3 id="user-modal-title" class="text-xl font-bold mb-4">Add New User</h3>
+                            <form id="user-form">
+                                <div class="mb-4">
+                                    <label for="user-email" class="block text-sm font-medium text-gray-700">Email</label>
+                                    <input type="email" id="user-email" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                <div class="mb-4">
+                                    <label for="user-password" class="block text-sm font-medium text-gray-700">Password</label>
+                                    <input type="password" id="user-password" required minlength="6" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                    <p class="mt-1 text-sm text-gray-500">Password must be at least 6 characters.</p>
+                                </div>
+                                <div class="mb-6">
+                                    <label for="user-role" class="block text-sm font-medium text-gray-700">Role</label>
+                                    <select id="user-role" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                        <option value="collector">Collector</option>
+                                        <option value="admin">Admin</option>
+                                    </select>
+                                </div>
+                                <div class="flex justify-end space-x-2">
+                                    <button type="button" id="close-user-modal-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors">Cancel</button>
+                                    <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg font-semibold hover:bg-primary-dark transition-colors">Add User</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- GPS Tracking View (Admin only) -->
+                    <div id="view-gps" class="view-content hidden p-6 bg-white rounded-xl shadow-lg admin-only">
+                        <h2 class="text-2xl font-bold mb-4">Collector GPS Tracking</h2>
+                        <p class="text-gray-600 mb-4">Note: This is a placeholder. A full, live GPS tracker requires a more complex backend. This app will show manually logged locations for a chosen collector.</p>
+                        <div class="mb-4">
+                            <label for="collector-select-gps" class="block text-sm font-medium text-gray-700">Select Collector</label>
+                            <select id="collector-select-gps" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                <!-- Collector options will be populated here -->
+                            </select>
+                        </div>
+                        <div id="gps-log-list" class="bg-gray-50 p-4 rounded-lg max-h-64 overflow-y-auto space-y-2">
+                            <!-- GPS logs will be inserted here -->
+                        </div>
+                    </div>
+                    
+                    <!-- Collector's Manual Location Logger (visible to collectors only) -->
+                    <div id="collector-gps-manual" class="collector-only p-6 bg-white rounded-xl shadow-lg mt-6">
+                        <h2 class="text-2xl font-bold mb-4">Log My Location</h2>
+                        <p class="text-gray-600 mb-4">Use this button to manually log your current GPS location for admin tracking.</p>
+                        <button id="log-location-btn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 font-semibold transition-colors">Log Current Location</button>
+                        <div id="location-status" class="mt-4 text-sm text-gray-600"></div>
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getAuth, 
+            signInWithEmailAndPassword, 
+            signOut, 
+            onAuthStateChanged,
+            createUserWithEmailAndPassword,
+            deleteUser as deleteFirebaseAuthUser
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, 
+            doc, 
+            collection, 
+            getDocs, 
+            getDoc, 
+            addDoc, 
+            setDoc, 
+            updateDoc, 
+            deleteDoc, 
+            query, 
+            where, 
+            onSnapshot, 
+            runTransaction 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // Use a global placeholder for the Firebase config to prevent exposing keys
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "AIzaSyCYzjBFaWZleK2h17Zp8VN3h2Y4sPMJoQI",
+            authDomain: "js2finance-c9be9.firebaseapp.com",
+            projectId: "js2finance-c9be9",
+            storageBucket: "js2finance-c9be9.firebasestorage.app",
+            messagingSenderId: "417938543044",
+            appId: "1:417938543044:web:04803f86b979ada6c81491"
+        };
+        const appId = firebaseConfig.projectId;
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // UI Element References
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const authSection = document.getElementById('auth-section');
+        const mainAppContainer = document.getElementById('main-app-container');
+        const mainContentArea = document.getElementById('main-content-area');
+        const sidebar = document.getElementById('sidebar');
+        const hamburgerBtn = document.getElementById('hamburger-btn');
+        const loginForm = document.getElementById('login-form');
+        const loginError = document.getElementById('login-error');
+        const userInfoSpan = document.getElementById('user-info');
+        const logoutBtn = document.getElementById('logout-btn');
+
+        // Navigation Buttons
+        const navBtns = document.querySelectorAll('.nav-btn');
+        const views = {
+            dashboard: document.getElementById('view-dashboard'),
+            customers: document.getElementById('view-customers'),
+            calendar: document.getElementById('view-calendar'),
+            quotation: document.getElementById('view-quotation'),
+            users: document.getElementById('view-users'),
+            gps: document.getElementById('view-gps'),
+            'customer-summary': document.getElementById('view-customer-summary'),
+        };
+
+        // Customer Modal
+        const customerModalView = document.getElementById('customer-modal-view');
+        const customerForm = document.getElementById('customer-form');
+        const closeCustomerModalBtn = document.getElementById('close-customer-modal-btn');
+        
+        // Customer Summary View
+        const summaryContent = document.getElementById('summary-content');
+        const generateSummaryPdfBtn = document.getElementById('generate-summary-pdf-btn');
+        const backToCustomersBtn = document.getElementById('back-to-customers-btn');
+
+        // Ledger Modal
+        const ledgerModalView = document.getElementById('ledger-modal-view');
+        const closeLedgerModalBtn = document.getElementById('close-ledger-modal-btn');
+        const addPaymentForm = document.getElementById('add-payment-form');
+        const ledgerTimeline = document.getElementById('ledger-timeline');
+        const generateReceiptBtn = document.getElementById('generate-receipt-btn');
+        const whatsappShareBtn = document.getElementById('whatsapp-share-btn');
+        let currentCustomerId = null; // To keep track of the customer for the ledger
+
+        // Calendar View
+        const calendarGrid = document.getElementById('calendar-grid');
+        const currentMonthYear = document.getElementById('current-month-year');
+        const prevMonthBtn = document.getElementById('prev-month');
+        const nextMonthBtn = document.getElementById('next-month');
+        
+        // Dues List Modal elements
+        const duesModalView = document.getElementById('dues-modal-view');
+        const duesModalTitle = document.getElementById('dues-modal-title');
+        const duesModalList = document.getElementById('dues-modal-list');
+        const closeDuesModalBtn = document.getElementById('close-dues-modal-btn');
+        
+        let currentCalendarDate = new Date();
+
+        // Quotation View elements
+        const quotationForm = document.getElementById('quotation-form');
+        const loanAmountQuotationInput = document.getElementById('loan-amount-quotation');
+        const quotationResultDiv = document.getElementById('quotation-result');
+
+        // User Management View
+        const addUserBtn = document.getElementById('add-user-btn');
+        const userModalView = document.getElementById('user-modal-view');
+        const userForm = document.getElementById('user-form');
+        const userListDiv = document.getElementById('user-list');
+
+        // GPS View
+        const collectorSelectGps = document.getElementById('collector-select-gps');
+        const gpsLogList = document.getElementById('gps-log-list');
+        const logLocationBtn = document.getElementById('log-location-btn');
+        const locationStatus = document.getElementById('location-status');
+        const collectorGpsManual = document.getElementById('collector-gps-manual');
+
+        // Custom Modal
+        const customModal = document.getElementById('custom-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalMessage = document.getElementById('modal-message');
+        const modalConfirm = document.getElementById('modal-confirm');
+        const modalCancel = document.getElementById('modal-cancel');
+        
+        // Customer list elements
+        const customerSearchInput = document.getElementById('customer-search');
+        const customersTableBody = document.getElementById('customers-table-body');
+        const addCustomerBtn = document.getElementById('add-customer-btn');
+        let allCustomers = [];
+        let allCollectors = [];
+        let allUsers = [];
+        let currentUserRole = null;
+        let unsubscribeCustomers = null;
+        let dashboardChart = null;
+
+        // --- Utility Functions ---
+
+        /**
+         * Shows the loading overlay.
+         */
+        function showLoading() {
+            loadingOverlay.classList.remove('hidden');
+        }
+
+        /**
+         * Hides the loading overlay.
+         */
+        function hideLoading() {
+            loadingOverlay.classList.add('hidden');
+        }
+        
+        /**
+         * Displays a custom modal for alerts or confirmations.
+         * @param {string} title The title of the modal.
+         * @param {string} message The message to display.
+         * @param {boolean} isConfirmation If true, shows a "Confirm" button.
+         * @returns {Promise<boolean>} Resolves with true if confirmed, false if cancelled.
+         */
+        function showCustomModal(title, message, isConfirmation = false) {
+            return new Promise(resolve => {
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+                customModal.classList.remove('hidden');
+
+                if (isConfirmation) {
+                    modalCancel.classList.remove('hidden');
+                    modalConfirm.classList.remove('hidden');
+                } else {
+                    modalCancel.classList.add('hidden');
+                    modalConfirm.classList.add('hidden');
+                }
+
+                function onConfirm() {
+                    customModal.classList.add('hidden');
+                    resolve(true);
+                    cleanUpListeners();
+                }
+
+                function onCancel() {
+                    customModal.classList.add('hidden');
+                    resolve(false);
+                    cleanUpListeners();
+                }
+
+                function cleanUpListeners() {
+                    modalConfirm.removeEventListener('click', onConfirm);
+                    modalCancel.removeEventListener('click', onCancel);
+                    if (!isConfirmation) {
+                         // Auto-close for alerts
+                         setTimeout(() => customModal.classList.add('hidden'), 3000);
+                    }
+                }
+
+                modalConfirm.addEventListener('click', onConfirm);
+                modalCancel.addEventListener('click', onCancel);
+
+                // For alerts, click anywhere to close or auto-close after 3s
+                if (!isConfirmation) {
+                    customModal.addEventListener('click', onConfirm);
+                    setTimeout(() => {
+                        customModal.classList.add('hidden');
+                        customModal.removeEventListener('click', onConfirm);
+                    }, 3000);
+                }
+            });
+        }
+        
+        /**
+         * Helper function to convert Firestore timestamp to a readable date string.
+         * @param {object} timestamp Firestore timestamp object.
+         * @returns {string} Formatted date string.
+         */
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return 'N/A';
+            const date = timestamp.toDate();
+            const day = String(date.getDate()).padStart(2, '0');
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const year = date.getFullYear();
+            const time = date.toLocaleTimeString();
+            return `${day}/${month}/${year}, ${time}`;
+        }
+
+        // --- Core Application Logic ---
+
+        /**
+         * Listens for authentication state changes and updates the UI accordingly.
+         */
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                const usersColRef = collection(db, 'users');
+                const q = query(usersColRef, where('email', '==', user.email));
+                const userDocs = await getDocs(q);
+
+                if (!userDocs.empty) {
+                    const userDoc = userDocs.docs[0];
+                    currentUserRole = userDoc.data().role;
+                    userInfoSpan.textContent = `User: ${user.email} | Role: ${currentUserRole}`;
+                    logoutBtn.classList.remove('hidden');
+                    authSection.classList.add('hidden');
+                    
+                    mainAppContainer.classList.remove('hidden');
+
+                    setupRoleBasedUI(currentUserRole);
+                    showView('dashboard');
+
+                    fetchUsers();
+                    fetchCollectors();
+                    fetchCustomers();
+                    setupDashboardChart();
+                } else {
+                    await signOut(auth);
+                    showCustomModal('Access Denied', 'Your account does not have an assigned role. Please contact an administrator.');
+                }
+            } else {
+                currentUserRole = null;
+                userInfoSpan.textContent = '';
+                logoutBtn.classList.add('hidden');
+                authSection.classList.remove('hidden');
+                mainAppContainer.classList.add('hidden');
+                
+                if (unsubscribeCustomers) {
+                    unsubscribeCustomers();
+                    unsubscribeCustomers = null;
+                }
+            }
+        });
+
+        /**
+         * Toggles the mobile sidebar.
+         */
+        hamburgerBtn.addEventListener('click', () => {
+            sidebar.classList.toggle('-translate-x-full');
+        });
+
+        /**
+         * Sets up UI elements based on the user's role.
+         * @param {string} role The user's role ('admin' or 'collector').
+         */
+        function setupRoleBasedUI(role) {
+            const adminElements = document.querySelectorAll('.admin-only');
+            const collectorElements = document.querySelectorAll('.collector-only');
+
+            if (role === 'admin') {
+                adminElements.forEach(el => el.classList.remove('hidden'));
+                collectorElements.forEach(el => el.classList.add('hidden'));
+            } else if (role === 'collector') {
+                adminElements.forEach(el => el.classList.add('hidden'));
+                collectorElements.forEach(el => el.classList.remove('hidden'));
+            }
+        }
+
+        /**
+         * Handles user login with email and password.
+         * @param {Event} e The form submit event.
+         */
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = e.target.email.value;
+            const password = e.target.password.value;
+            showLoading();
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                loginError.classList.add('hidden');
+            } catch (error) {
+                console.error("Login failed:", error);
+                loginError.textContent = `Login failed: ${error.message}`;
+                loginError.classList.remove('hidden');
+            } finally {
+                hideLoading();
+            }
+        });
+
+        /**
+         * Handles user logout.
+         */
+        logoutBtn.addEventListener('click', async () => {
+            await signOut(auth);
+        });
+
+        /**
+         * Switches between different views in the dashboard.
+         * @param {string} viewId The ID of the view to show.
+         */
+        function showView(viewId) {
+            if (!auth.currentUser) {
+                return;
+            }
+
+            const views = document.querySelectorAll('.view-content');
+            views.forEach(view => view.classList.add('hidden'));
+            navBtns.forEach(btn => {
+                btn.classList.remove('bg-primary', 'text-white');
+                btn.classList.add('text-gray-600', 'hover:bg-gray-200');
+            });
+            
+            const selectedView = document.getElementById(`view-${viewId}`);
+            if (selectedView) {
+                selectedView.classList.remove('hidden');
+                const navBtn = document.getElementById(`nav-${viewId}`);
+                if (navBtn) {
+                     navBtn.classList.add('bg-primary', 'text-white');
+                     navBtn.classList.remove('text-gray-600', 'hover:bg-gray-200');
+                }
+            }
+
+            if (viewId === 'customers') {
+                fetchCustomers();
+            } else if (viewId === 'calendar') {
+                renderCalendar(currentCalendarDate);
+            } else if (viewId === 'users' && currentUserRole === 'admin') {
+                fetchUsers();
+            } else if (viewId === 'gps' && currentUserRole === 'admin') {
+                fetchCollectors().then(() => renderGpsLogs());
+            } else if (viewId === 'dashboard') {
+                fetchDashboardData();
+            }
+            
+            if (window.innerWidth < 768) {
+                sidebar.classList.add('-translate-x-full');
+            }
+        }
+
+        navBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                showView(btn.id.replace('nav-', ''));
+            });
+        });
+
+        // --- User Management (Admin Only) ---
+
+        /**
+         * Fetches all users from Firestore and displays them.
+         */
+        async function fetchUsers() {
+            if (currentUserRole !== 'admin') return;
+            showLoading();
+            try {
+                const usersColRef = collection(db, 'users');
+                const usersSnapshot = await getDocs(usersColRef);
+                allUsers = usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderUserList(allUsers);
+            } catch (error) {
+                console.error("Error fetching users:", error);
+                showCustomModal('Error', 'Failed to fetch user list.');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        /**
+         * Renders the list of users in the user management view.
+         * @param {Array} users The array of user objects.
+         */
+        function renderUserList(users) {
+            userListDiv.innerHTML = '';
+            users.forEach(user => {
+                const userCard = document.createElement('div');
+                userCard.className = 'bg-gray-50 p-4 rounded-lg shadow-sm flex items-center justify-between';
+                userCard.innerHTML = `
+                    <div>
+                        <p class="font-semibold text-lg">${user.email}</p>
+                        <p class="text-sm text-gray-600">Role: <span class="capitalize font-medium">${user.role}</span></p>
+                        <p class="text-xs text-gray-400">Firestore Doc ID (User UID): ${user.id}</p>
+                    </div>
+                    <button data-id="${user.id}" class="delete-user-btn px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">Delete</button>
+                `;
+                userListDiv.appendChild(userCard);
+            });
+            document.querySelectorAll('.delete-user-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const userId = e.target.dataset.id;
+                    const confirmed = await showCustomModal('Confirm Delete', 'Are you sure you want to delete this user? This action cannot be undone.', true);
+                    if (confirmed) {
+                        deleteUser(userId);
+                    }
+                });
+            });
+        }
+        
+        /**
+         * Deletes a user from both Firebase Auth and Firestore.
+         * @param {string} userId The UID of the user to delete.
+         */
+        async function deleteUser(userId) {
+            if (currentUserRole !== 'admin') return;
+            showLoading();
+            try {
+                await deleteDoc(doc(db, 'users', userId));
+                showCustomModal('Success', 'User document deleted from Firestore. Note: The corresponding Firebase Authentication account must be manually deleted from the Firebase console.');
+
+                fetchUsers();
+            } catch (error) {
+                console.error("Error deleting user:", error);
+                showCustomModal('Error', `Failed to delete user: ${error.message}`);
+            } finally {
+                hideLoading();
+            }
+        }
+
+
+        /**
+         * Opens the modal for adding a new user.
+         */
+        addUserBtn.addEventListener('click', () => {
+            document.getElementById('user-modal-title').textContent = 'Add New User';
+            userForm.reset();
+            userModalView.classList.remove('hidden');
+        });
+
+        /**
+         * Closes the user modal.
+         */
+        document.getElementById('close-user-modal-btn').addEventListener('click', () => {
+            userModalView.classList.add('hidden');
+        });
+        
+        /**
+         * Handles adding a new user from the form.
+         * @param {Event} e The form submit event.
+         */
+        userForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = e.target['user-email'].value;
+            const password = e.target['user-password'].value;
+            const role = e.target['user-role'].value;
+
+            if (password.length < 6) {
+                showCustomModal('Invalid Password', 'Password must be at least 6 characters long.');
+                return;
+            }
+            
+            showLoading();
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                const uid = userCredential.user.uid;
+
+                await setDoc(doc(db, 'users', uid), {
+                    email,
+                    role,
+                    createdAt: new Date()
+                });
+                showCustomModal('Success', `New user "${email}" added with role "${role}"!`);
+                userModalView.classList.add('hidden');
+                fetchUsers();
+            } catch (error) {
+                console.error("Error adding user:", error);
+                showCustomModal('Error', `Failed to add user: ${error.message}`);
+            } finally {
+                hideLoading();
+            }
+        });
+
+
+        // --- Customer Management ---
+
+        /**
+         * Fetches a list of all collectors to populate the dropdowns.
+         */
+        async function fetchCollectors() {
+            try {
+                const usersRef = collection(db, 'users');
+                const q = query(usersRef, where('role', '==', 'collector'));
+                const usersSnapshot = await getDocs(q);
+                allCollectors = usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                
+                renderCollectorsDropdown();
+            } catch (error) {
+                console.error("Error fetching collectors:", error);
+            }
+        }
+        
+        /**
+         * Renders the collector dropdown for the GPS tracking view.
+         */
+        function renderCollectorsDropdown() {
+            collectorSelectGps.innerHTML = '<option value="">Select a collector</option>';
+            allCollectors.forEach(collector => {
+                const option = document.createElement('option');
+                option.value = collector.email;
+                option.textContent = collector.email;
+                collectorSelectGps.appendChild(option);
+            });
+        }
+
+        /**
+         * Fetches all customers and sets up a real-time listener.
+         */
+        function fetchCustomers() {
+            if (!auth.currentUser) return;
+            if (unsubscribeCustomers) {
+                unsubscribeCustomers();
+            }
+            showLoading();
+
+            const customersColRef = collection(db, 'customers');
+            const q = customersColRef;
+            
+            unsubscribeCustomers = onSnapshot(q, (snapshot) => {
+                allCustomers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderCustomers(allCustomers);
+                hideLoading();
+            }, (error) => {
+                console.error("Error fetching customers:", error);
+                showCustomModal('Error', 'Failed to fetch customer data.');
+                hideLoading();
+            });
+        }
+        
+        /**
+         * Renders the customer list table.
+         * @param {Array} customers The array of customer objects.
+         */
+        function renderCustomers(customers) {
+            customersTableBody.innerHTML = '';
+            customers.forEach(customer => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-gray-50';
+                
+                let statusColor = 'bg-gray-200 text-gray-800';
+                if (customer.status === 'Paid') statusColor = 'bg-green-200 text-green-800';
+                if (customer.status === 'Overdue') statusColor = 'bg-red-200 text-red-800';
+
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${customer.accountNumber}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${customer.name}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${customer.location}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹${customer.loanAmount.toFixed(2)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${statusColor}">${customer.status}</span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <button data-id="${customer.id}" class="view-ledger-btn text-primary hover:text-primary-dark mr-4">Ledger</button>
+                        <button data-id="${customer.id}" class="show-summary-btn text-secondary hover:text-indigo-600 mr-4">Show Summary</button>
+                        <button data-id="${customer.id}" class="edit-customer-btn text-yellow-600 hover:text-yellow-700 mr-4 admin-only">Edit</button>
+                        <button data-id="${customer.id}" class="delete-customer-btn text-red-600 hover:text-red-700 admin-only">Delete</button>
+                    </td>
+                `;
+                customersTableBody.appendChild(row);
+            });
+
+            document.querySelectorAll('.view-ledger-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => openLedgerModal(e.target.dataset.id));
+            });
+            document.querySelectorAll('.show-summary-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => showCustomerSummary(e.target.dataset.id));
+            });
+            document.querySelectorAll('.edit-customer-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => openCustomerModal(e.target.dataset.id));
+            });
+            document.querySelectorAll('.delete-customer-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const confirmed = await showCustomModal('Confirm Delete', 'Are you sure you want to delete this customer and all their data?', true);
+                    if (confirmed) {
+                        deleteCustomer(e.target.dataset.id);
+                    }
+                });
+            });
+
+            if (currentUserRole !== 'admin') {
+                document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+            } else {
+                document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
+            }
+        }
+        
+        /**
+         * Filters the customer list based on search input.
+         */
+        customerSearchInput.addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const filteredCustomers = allCustomers.filter(customer =>
+                customer.name.toLowerCase().includes(searchTerm) ||
+                customer.accountNumber.toLowerCase().includes(searchTerm) ||
+                customer.mobile.toLowerCase().includes(searchTerm)
+            );
+            renderCustomers(filteredCustomers);
+        });
+
+        /**
+         * Opens the customer modal for adding or editing.
+         * @param {string} customerId The ID of the customer to edit, or null for new customer.
+         */
+        async function openCustomerModal(customerId = null) {
+            if (customerId && currentUserRole !== 'admin') {
+                showCustomModal('Access Denied', 'Only administrators can edit customers.');
+                return;
+            }
+
+            const customerForm = document.getElementById('customer-form');
+            customerForm.reset();
+            document.getElementById('customer-id').value = '';
+
+            if (customerId) {
+                document.getElementById('customer-modal-title').textContent = 'Edit Customer';
+                showLoading();
+                try {
+                    const docSnap = await getDoc(doc(db, 'customers', customerId));
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        document.getElementById('customer-id').value = customerId;
+                        document.getElementById('account-number').value = data.accountNumber;
+                        document.getElementById('name').value = data.name;
+                        document.getElementById('location').value = data.location;
+                        document.getElementById('mobile').value = data.mobile;
+                        document.getElementById('loan-amount').value = data.loanAmount;
+                        document.getElementById('loan-purpose').value = data.loanPurpose;
+                        document.getElementById('loan-date').value = data.loanDate;
+                        document.getElementById('security-name').value = data.securityName;
+                        document.getElementById('security-relationship').value = data.securityRelationship;
+                        document.getElementById('security-mobile').value = data.securityMobile;
+                    }
+                } catch (error) {
+                    console.error("Error fetching customer for edit:", error);
+                    showCustomModal('Error', 'Failed to fetch customer data.');
+                } finally {
+                    hideLoading();
+                }
+            } else {
+                document.getElementById('customer-modal-title').textContent = 'Add New Customer';
+                showLoading();
+                try {
+                    const nextAccountNumber = await getNextAccountNumberForDisplay();
+                    document.getElementById('account-number').value = nextAccountNumber;
+                    document.getElementById('account-number').placeholder = '';
+                } catch (error) {
+                    console.error("Error generating account number for display:", error);
+                    document.getElementById('account-number').value = 'Error';
+                    document.getElementById('account-number').placeholder = 'Error generating number';
+                } finally {
+                    hideLoading();
+                }
+            }
+
+            customerModalView.classList.remove('hidden');
+        }
+
+        addCustomerBtn.addEventListener('click', () => openCustomerModal());
+        closeCustomerModalBtn.addEventListener('click', () => customerModalView.classList.add('hidden'));
+        backToCustomersBtn.addEventListener('click', () => showView('customers'));
+
+        /**
+         * Gets the next account number for display without incrementing the Firestore counter.
+         * @returns {Promise<string>} The next account number string.
+         */
+        async function getNextAccountNumberForDisplay() {
+             const counterRef = doc(db, 'counters', 'customers');
+             const counterDoc = await getDoc(counterRef);
+             let currentNumber = 0;
+             if (counterDoc.exists()) {
+                 currentNumber = counterDoc.data().count;
+             }
+             const nextNumber = currentNumber + 1;
+             return `S${String(nextNumber).padStart(3, '0')}`;
+        }
+
+        /**
+         * Generates the next available account number atomically.
+         * @returns {Promise<string>} The next account number.
+         */
+        async function generateNextAccountNumber() {
+            const counterRef = doc(db, 'counters', 'customers');
+            let nextAccountNumber = 'S001';
+
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const counterDoc = await transaction.get(counterRef);
+                    let currentNumber = 0;
+                    if (counterDoc.exists()) {
+                        currentNumber = counterDoc.data().count;
+                    }
+                    const newNumber = currentNumber + 1;
+                    nextAccountNumber = `S${String(newNumber).padStart(3, '0')}`;
+                    transaction.set(counterRef, { count: newNumber });
+                });
+            } catch (e) {
+                console.error("Transaction failed: ", e);
+                throw new Error("Failed to generate account number.");
+            }
+            return nextAccountNumber;
+        }
+
+        /**
+         * Handles saving a new or edited customer.
+         * @param {Event} e The form submit event.
+         */
+        customerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const customerId = e.target['customer-id'].value;
+            
+            const mobileNumber = e.target.mobile.value;
+            if (!/^\d{10}$/.test(mobileNumber)) {
+                showCustomModal('Invalid Input', 'Mobile Number must be exactly 10 digits.');
+                return;
+            }
+            const securityMobileNumber = e.target['security-mobile'].value;
+            if (securityMobileNumber && !/^\d{10}$/.test(securityMobileNumber)) {
+                showCustomModal('Invalid Input', 'Security Mobile Number must be exactly 10 digits.');
+                return;
+            }
+            
+            if (customerId && currentUserRole !== 'admin') {
+                showCustomModal('Access Denied', 'You do not have permission to edit customers.');
+                return;
+            }
+
+            showLoading();
+
+            try {
+                let accountNumber = e.target['account-number'].value;
+                let weeklyCollectionAmount = 0;
+                
+                if (!customerId) {
+                    const loanAmount = parseFloat(e.target['loan-amount'].value);
+                    const interestRate = 0.20;
+                    const numberOfWeeks = 24;
+                    const totalRepayment = loanAmount * (1 + interestRate);
+                    weeklyCollectionAmount = totalRepayment / numberOfWeeks;
+                    
+                    await generateNextAccountNumber();
+                }
+
+                const customerData = {
+                    accountNumber: accountNumber,
+                    name: e.target.name.value,
+                    location: e.target.location.value,
+                    mobile: mobileNumber,
+                    loanAmount: parseFloat(e.target['loan-amount'].value),
+                    loanPurpose: e.target['loan-purpose'].value,
+                    loanDate: e.target['loan-date'].value,
+                    securityName: e.target['security-name'].value,
+                    securityRelationship: e.target['security-relationship'].value,
+                    securityMobile: securityMobileNumber,
+                    status: 'Ongoing',
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    weeklyCollectionAmount: weeklyCollectionAmount,
+                    balance: parseFloat(e.target['loan-amount'].value),
+                    lastPaymentDate: null,
+                };
+
+                if (customerId) {
+                    await updateDoc(doc(db, 'customers', customerId), customerData);
+                    showCustomModal('Success', `Customer ${customerData.accountNumber} updated successfully!`);
+                    customerModalView.classList.add('hidden');
+                } else {
+                    const newCustomerRef = await addDoc(collection(db, 'customers'), customerData);
+                    showCustomModal('Success', `New customer ${customerData.accountNumber} added!`);
+                    customerModalView.classList.add('hidden');
+                }
+            } catch (error) {
+                console.error("Error saving customer:", error);
+                showCustomModal('Error', `Failed to save customer: ${error.message}`);
+            } finally {
+                hideLoading();
+            }
+        });
+        
+        /**
+         * Deletes a customer and all their associated payments.
+         * @param {string} customerId The ID of the customer to delete.
+         */
+        async function deleteCustomer(customerId) {
+            if (currentUserRole !== 'admin') return;
+            showLoading();
+            try {
+                const paymentsColRef = collection(db, 'customers', customerId, 'payments');
+                const paymentsSnapshot = await getDocs(paymentsColRef);
+                const deletePromises = paymentsSnapshot.docs.map(doc => deleteDoc(doc.ref));
+                await Promise.all(deletePromises);
+                
+                await deleteDoc(doc(db, 'customers', customerId));
+                showCustomModal('Success', 'Customer and all payments deleted successfully.');
+            } catch (error) {
+                console.error("Error deleting customer:", error);
+                showCustomModal('Error', 'Failed to delete customer.');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        /**
+         * Shows the customer summary page.
+         * @param {string} customerId The ID of the customer to summarize.
+         */
+        async function showCustomerSummary(customerId) {
+            currentCustomerId = customerId; // Store for PDF generation
+            showLoading();
+            try {
+                const customerDoc = await getDoc(doc(db, 'customers', customerId));
+                if (!customerDoc.exists()) {
+                    showCustomModal('Error', 'Customer not found.');
+                    hideLoading();
+                    return;
+                }
+                const customer = customerDoc.data();
+                
+                const paymentsColRef = collection(db, 'customers', customerId, 'payments');
+                const paymentsSnapshot = await getDocs(paymentsColRef);
+                const payments = paymentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+                const balanceDue = customer.loanAmount - totalPaid;
+
+                summaryContent.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="bg-gray-100 p-4 rounded-lg">
+                                <h4 class="font-semibold text-lg">Personal Details</h4>
+                                <p><strong>Name:</strong> ${customer.name}</p>
+                                <p><strong>Account No.:</strong> ${customer.accountNumber}</p>
+                                <p><strong>Location:</strong> ${customer.location}</p>
+                                <p><strong>Mobile:</strong> ${customer.mobile}</p>
+                            </div>
+                            <div class="bg-gray-100 p-4 rounded-lg">
+                                <h4 class="font-semibold text-lg">Loan Details</h4>
+                                <p><strong>Loan Amount:</strong> Rs. ${customer.loanAmount.toFixed(2)}</p>
+                                <p><strong>Total Repayment:</strong> Rs. ${(customer.loanAmount * 1.2).toFixed(2)}</p>
+                                <p><strong>Weekly EMI:</strong> Rs. ${customer.weeklyCollectionAmount.toFixed(2)}</p>
+                                <p><strong>Balance Due:</strong> Rs. ${balanceDue.toFixed(2)}</p>
+                            </div>
+                        </div>
+                        <div class="bg-gray-100 p-4 rounded-lg">
+                            <h4 class="font-semibold text-lg">Security Details</h4>
+                            <p><strong>Name:</strong> ${customer.securityName || 'N/A'}</p>
+                            <p><strong>Relationship:</strong> ${customer.securityRelationship || 'N/A'}</p>
+                            <p><strong>Mobile:</strong> ${customer.securityMobile || 'N/A'}</p>
+                        </div>
+                        <div class="bg-gray-100 p-4 rounded-lg">
+                            <h4 class="font-semibold text-lg">Payment History</h4>
+                            <ul class="list-disc list-inside space-y-1">
+                                ${payments.map(p => `<li>Rs. ${p.amount.toFixed(2)} on ${formatTimestamp(p.timestamp)} by ${p.collector}</li>`).join('')}
+                                ${payments.length === 0 ? '<li>No payments recorded.</li>' : ''}
+                            </ul>
+                        </div>
+                    </div>
+                `;
+                showView('customer-summary');
+            } catch (error) {
+                console.error("Error fetching customer summary:", error);
+                showCustomModal('Error', 'Failed to fetch customer summary data.');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        // Event listener for the "Show Summary" button on the customer list
+        document.addEventListener('click', (e) => {
+            if (e.target.classList.contains('show-summary-btn')) {
+                const customerId = e.target.dataset.id;
+                showCustomerSummary(customerId);
+            }
+        });
+        
+        // Event listener for the "Generate Summary PDF" button on the summary page
+        generateSummaryPdfBtn.addEventListener('click', () => {
+            if (!currentCustomerId) return;
+            const customer = allCustomers.find(c => c.id === currentCustomerId);
+            if (!customer) {
+                showCustomModal('Error', 'Customer data not found.');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            let y = 20;
+
+            // Page Border
+            doc.rect(5, 5, 200, 287);
+
+            doc.setFontSize(22);
+            doc.text("JS² Finance - Customer Summary Report", 10, y);
+            y += 10;
+            doc.setFontSize(10);
+            doc.text(`Generated on: ${new Date().toLocaleString()}`, 10, y);
+            y += 20;
+
+            // Personal Details Box
+            doc.setDrawColor(0);
+            doc.setFillColor(243, 244, 246);
+            doc.rect(10, y - 5, 180, 45, 'FD'); // x, y, width, height, style
+            doc.setFontSize(16);
+            doc.text("Personal Details", 15, y);
+            y += 8;
+            doc.setFontSize(12);
+            doc.text(`Name: ${customer.name}`, 15, y); y += 6;
+            doc.text(`Account No.: ${customer.accountNumber}`, 15, y); y += 6;
+            doc.text(`Location: ${customer.location}`, 15, y); y += 6;
+            doc.text(`Mobile: ${customer.mobile}`, 15, y); y += 15;
+            
+            // Loan Details Box
+            doc.setDrawColor(0);
+            doc.setFillColor(243, 244, 246);
+            doc.rect(10, y - 5, 180, 45, 'FD');
+            doc.setFontSize(16);
+            doc.text("Loan Details", 15, y);
+            y += 8;
+            doc.setFontSize(12);
+            doc.text(`Loan Amount: Rs. ${customer.loanAmount.toFixed(2)}`, 15, y); y += 6;
+            doc.text(`Total Repayment: Rs. ${(customer.loanAmount * 1.2).toFixed(2)}`, 15, y); y += 6;
+            doc.text(`Weekly EMI: Rs. ${customer.weeklyCollectionAmount.toFixed(2)}`, 15, y); y += 6;
+            doc.text(`Balance Due: Rs. ${customer.balance.toFixed(2)}`, 15, y); y += 15;
+
+            // Security Details Box
+            doc.setDrawColor(0);
+            doc.setFillColor(243, 244, 246);
+            doc.rect(10, y - 5, 180, 30, 'FD');
+            doc.setFontSize(16);
+            doc.text("Security Details", 15, y);
+            y += 8;
+            doc.setFontSize(12);
+            doc.text(`Name: ${customer.securityName || 'N/A'}`, 15, y); y += 6;
+            doc.text(`Relationship: ${customer.securityRelationship || 'N/A'}`, 15, y); y += 6;
+            doc.text(`Mobile: ${customer.securityMobile || 'N/A'}`, 15, y); y += 15;
+            
+            doc.save(`summary_${customer.accountNumber}.pdf`);
+        });
+
+        // --- Ledger and Payments ---
+
+        /**
+         * Opens the customer ledger modal.
+         * @param {string} customerId The ID of the customer.
+         */
+        async function openLedgerModal(customerId) {
+            currentCustomerId = customerId;
+            showLoading();
+            try {
+                const customerDoc = await getDoc(doc(db, 'customers', customerId));
+                if (customerDoc.exists()) {
+                    const data = customerDoc.data();
+                    document.getElementById('ledger-modal-title').textContent = `${data.name}'s Ledger`;
+                    document.getElementById('customer-details').innerHTML = `
+                        <p><strong>Account:</strong> ${data.accountNumber}</p>
+                        <p><strong>Loan Amount:</strong> Rs. ${data.loanAmount.toFixed(2)}</p>
+                        <p><strong>Weekly Collection:</strong> Rs. ${(data.weeklyCollectionAmount || 0).toFixed(2)} (for 24 weeks)</p>
+                        <p><strong>Current Balance:</strong> Rs. ${data.balance.toFixed(2)}</p>
+                    `;
+                }
+
+                const paymentsColRef = collection(db, 'customers', customerId, 'payments');
+                onSnapshot(paymentsColRef, (snapshot) => {
+                    const payments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    payments.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+                    renderLedgerTimeline(payments);
+                });
+                
+                ledgerModalView.classList.remove('hidden');
+            } catch (error) {
+                console.error("Error opening ledger:", error);
+                showCustomModal('Error', 'Failed to open customer ledger.');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        /**
+         * Renders the transaction timeline in the ledger modal.
+         * @param {Array} payments The array of payment objects.
+         */
+        function renderLedgerTimeline(payments) {
+            ledgerTimeline.innerHTML = '';
+            
+            const customer = allCustomers.find(c => c.id === currentCustomerId);
+            if (customer) {
+                const loanEntry = document.createElement('div');
+                loanEntry.className = 'flex items-center space-x-4 p-4 rounded-lg bg-blue-100 shadow-sm';
+                loanEntry.innerHTML = `
+                    <div class="flex-shrink-0 w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold">L</div>
+                    <div class="flex-grow">
+                        <p class="font-semibold text-blue-800">Loan Issued</p>
+                        <p class="text-sm text-blue-600">Amount: Rs. ${customer.loanAmount.toFixed(2)}</p>
+                        <p class="text-xs text-blue-500">${formatTimestamp({ toDate: () => new Date(customer.loanDate) })}</p>
+                    </div>
+                `;
+                ledgerTimeline.appendChild(loanEntry);
+            }
+            
+            payments.forEach(payment => {
+                const paymentEntry = document.createElement('div');
+                paymentEntry.className = 'flex items-center space-x-4 p-4 rounded-lg bg-green-100 shadow-sm';
+                paymentEntry.innerHTML = `
+                    <div class="flex-shrink-0 w-10 h-10 bg-green-500 rounded-full flex items-center justify-center text-white font-bold">P</div>
+                    <div class="flex-grow">
+                        <p class="font-semibold text-green-800">Payment Received</p>
+                        <p class="text-sm text-green-600">Amount: Rs. ${payment.amount.toFixed(2)} via ${payment.method}</p>
+                        <p class="text-xs text-green-500">${formatTimestamp(payment.timestamp)}</p>
+                    </div>
+                `;
+                ledgerTimeline.appendChild(paymentEntry);
+            });
+        }
+        
+        closeLedgerModalBtn.addEventListener('click', () => ledgerModalView.classList.add('hidden'));
+
+        /**
+         * Adds a new payment to a customer's ledger.
+         * @param {Event} e The form submit event.
+         */
+        addPaymentForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentCustomerId) return;
+            
+            const paymentAmount = parseFloat(e.target['payment-amount'].value);
+            if (isNaN(paymentAmount) || paymentAmount <= 0) {
+                showCustomModal('Invalid Amount', 'Please enter a valid payment amount.');
+                return;
+            }
+            
+            showLoading();
+            try {
+                const paymentsColRef = collection(db, 'customers', currentCustomerId, 'payments');
+                await addDoc(paymentsColRef, {
+                    amount: paymentAmount,
+                    timestamp: new Date(),
+                    collector: auth.currentUser.email,
+                    method: 'Manual Entry'
+                });
+                
+                const customerRef = doc(db, 'customers', currentCustomerId);
+                const customerDoc = await getDoc(customerRef);
+                const currentBalance = customerDoc.data().balance;
+                const newBalance = currentBalance - paymentAmount;
+                
+                let newStatus = 'Ongoing';
+                if (newBalance <= 0) {
+                    newStatus = 'Paid';
+                }
+                
+                await updateDoc(customerRef, {
+                    balance: newBalance,
+                    status: newStatus,
+                    lastPaymentDate: new Date(),
+                });
+                
+                e.target['payment-amount'].value = '';
+                showCustomModal('Success', 'Payment recorded and customer balance updated!');
+                
+                const updatedCustomerDoc = await getDoc(customerRef);
+                const updatedData = updatedCustomerDoc.data();
+                document.getElementById('customer-details').innerHTML = `
+                    <p><strong>Account:</strong> ${updatedData.accountNumber}</p>
+                    <p><strong>Loan Amount:</strong> Rs. ${updatedData.loanAmount.toFixed(2)}</p>
+                    <p><strong>Weekly Collection:</strong> Rs. ${(updatedData.weeklyCollectionAmount || 0).toFixed(2)} (for 24 weeks)</p>
+                    <p><strong>Current Balance:</strong> Rs. ${updatedData.balance.toFixed(2)}</p>
+                `;
+            } catch (error) {
+                console.error("Error adding payment:", error);
+                showCustomModal('Error', 'Failed to add payment.');
+            } finally {
+                hideLoading();
+            }
+        });
+        
+        /**
+         * Generates a PDF receipt for the last payment.
+         */
+        generateReceiptBtn.addEventListener('click', async () => {
+            if (!currentCustomerId) return;
+            const customerDoc = await getDoc(doc(db, 'customers', currentCustomerId));
+            if (!customerDoc.exists()) return;
+            const customer = customerDoc.data();
+            
+            const paymentsColRef = collection(db, 'customers', currentCustomerId, 'payments');
+            const q = query(paymentsColRef);
+            const paymentsSnapshot = await getDocs(q);
+            const payments = paymentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            if (payments.length === 0) {
+                showCustomModal('No Payments', 'No payments found to generate a receipt.');
+                return;
+            }
+            
+            payments.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+            const lastPayment = payments[0];
+            
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFontSize(20);
+            doc.text("JS² Finance - Payment Receipt", 10, 20);
+            doc.setFontSize(12);
+            doc.text(`Customer Name: ${customer.name}`, 10, 40);
+            doc.text(`Account Number: ${customer.accountNumber}`, 10, 50);
+            doc.text(`Payment Amount: Rs. ${lastPayment.amount.toFixed(2)}`, 10, 60);
+            doc.text(`Payment Date: ${formatTimestamp(lastPayment.timestamp)}`, 10, 70);
+            doc.text(`Received By: ${lastPayment.collector}`, 10, 80);
+            doc.save(`receipt_${customer.accountNumber}.pdf`);
+        });
+
+        /**
+         * Generates a WhatsApp share link with receipt details.
+         */
+        whatsappShareBtn.addEventListener('click', async () => {
+            if (!currentCustomerId) return;
+            const customerDoc = await getDoc(doc(db, 'customers', currentCustomerId));
+            if (!customerDoc.exists()) return;
+            const customer = customerDoc.data();
+            
+            const paymentsColRef = collection(db, 'customers', currentCustomerId, 'payments');
+            const q = query(paymentsColRef);
+            const paymentsSnapshot = await getDocs(q);
+            const payments = paymentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            
+            if (payments.length === 0) {
+                showCustomModal('No Payments', 'No payments found to share.');
+                return;
+            }
+            
+            payments.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+            const lastPayment = payments[0];
+
+            const message = `*JS² Finance Payment Receipt*%0A%0A*Customer:* ${customer.name}%0A*Account No.:* ${customer.accountNumber}%0A*Amount Paid:* Rs. ${lastPayment.amount.toFixed(2)}%0A*Date:* ${lastPayment.timestamp.toDate().toLocaleString()}%0A*Collector:* ${lastPayment.collector}`;
+            
+            window.open(`https://wa.me/?text=${message}`, '_blank');
+        });
+
+        // --- Dashboard Analytics ---
+
+        /**
+         * Fetches data for the dashboard and updates the UI.
+         */
+        async function fetchDashboardData() {
+            if (!auth.currentUser) return;
+            showLoading();
+            try {
+                const customersColRef = collection(db, 'customers');
+                const customersSnapshot = await getDocs(customersColRef);
+                const customers = customersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+                let totalLoans = 0;
+                let totalCollected = 0;
+                let totalPending = 0;
+                let totalOverdue = 0;
+
+                for (const customer of customers) {
+                    totalLoans += customer.loanAmount;
+                    
+                    const paymentsColRef = collection(db, 'customers', customer.id, 'payments');
+                    const paymentsSnapshot = await getDocs(paymentsColRef);
+                    const payments = paymentsSnapshot.docs.map(doc => doc.data());
+                    const collectedAmount = payments.reduce((sum, p) => sum + p.amount, 0);
+                    totalCollected += collectedAmount;
+
+                    const pendingAmount = customer.loanAmount - collectedAmount;
+                    totalPending += pendingAmount > 0 ? pendingAmount : 0;
+                    
+                    const thirtyDaysAgo = new Date();
+                    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+                    
+                    if (customer.balance > 0 && customer.lastPaymentDate && customer.lastPaymentDate.toDate() < thirtyDaysAgo) {
+                        totalOverdue += customer.balance;
+                    } else if (customer.balance > 0 && !customer.lastPaymentDate) {
+                        const loanDate = new Date(customer.loanDate);
+                        if (loanDate < thirtyDaysAgo) {
+                            totalOverdue += customer.balance;
+                        }
+                    }
+                }
+                
+                document.getElementById('total-loans').textContent = `Rs. ${totalLoans.toFixed(2)}`;
+                document.getElementById('total-collected').textContent = `Rs. ${totalCollected.toFixed(2)}`;
+                document.getElementById('total-pending').textContent = `Rs. ${totalPending.toFixed(2)}`;
+                document.getElementById('total-overdue').textContent = `Rs. ${totalOverdue.toFixed(2)}`;
+
+                if (dashboardChart) {
+                    dashboardChart.data.datasets[0].data = [totalCollected, totalPending, totalOverdue];
+                    dashboardChart.update();
+                }
+
+            } catch (error) {
+                console.error("Error fetching dashboard data:", error);
+                showCustomModal('Error', 'Failed to fetch dashboard data.');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        /**
+         * Sets up the dashboard chart using Chart.js.
+         */
+        function setupDashboardChart() {
+            if (dashboardChart) return;
+            const ctx = document.getElementById('loan-status-chart').getContext('2d');
+            dashboardChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Collected', 'Pending', 'Overdue'],
+                    datasets: [{
+                        label: 'Loan Status',
+                        data: [0, 0, 0],
+                        backgroundColor: [
+                            'rgba(75, 192, 192, 0.8)',
+                            'rgba(255, 206, 86, 0.8)',
+                            'rgba(255, 99, 132, 0.8)'
+                        ],
+                        borderColor: [
+                            'rgba(75, 192, 192, 1)',
+                            'rgba(255, 206, 86, 1)',
+                            'rgba(255, 99, 132, 1)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                        },
+                        title: {
+                            display: true,
+                            text: 'Loan Status Breakdown'
+                        }
+                    }
+                }
+            });
+        }
+        
+        // --- Calendar View ---
+        
+        /**
+         * Renders the calendar grid for a given month.
+         * @param {Date} date The date to render the calendar for.
+         */
+        async function renderCalendar(date) {
+            if (!auth.currentUser) return;
+            
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            currentMonthYear.textContent = `${date.toLocaleString('default', { month: 'long' })} ${year}`;
+
+            const firstDayOfMonth = new Date(year, month, 1).getDay();
+            const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+            
+            calendarGrid.innerHTML = `
+                <div class="font-bold text-gray-500">Sun</div>
+                <div class="font-bold text-gray-500">Mon</div>
+                <div class="font-bold text-gray-500">Tue</div>
+                <div class="font-bold text-gray-500">Wed</div>
+                <div class="font-bold text-gray-500">Thu</div>
+                <div class="font-bold text-gray-500">Fri</div>
+                <div class="font-bold text-gray-500">Sat</div>
+            `;
+            
+            for (let i = 0; i < firstDayOfMonth; i++) {
+                calendarGrid.appendChild(document.createElement('div'));
+            }
+
+            const customersColRef = collection(db, 'customers');
+            const customersSnapshot = await getDocs(customersColRef);
+            const customers = customersSnapshot.docs.map(doc => doc.data());
+            
+            for (let day = 1; day <= lastDayOfMonth; day++) {
+                const dayEl = document.createElement('div');
+                dayEl.className = 'p-2 rounded-lg hover:bg-primary-light cursor-pointer transition-colors';
+                dayEl.textContent = day;
+                
+                const duesToday = customers.filter(c => {
+                    const loanDate = new Date(c.loanDate);
+                    return loanDate.getDate() === day && loanDate.getMonth() === month;
+                });
+                
+                if (duesToday.length > 0) {
+                    dayEl.classList.add('bg-yellow-200', 'text-yellow-800', 'font-semibold');
+                    dayEl.title = `${duesToday.length} due collections`;
+                    dayEl.addEventListener('click', () => showDuesForDate(duesToday, `${day}/${month + 1}/${year}`));
+                } else {
+                    dayEl.classList.add('bg-gray-200', 'text-gray-600');
+                }
+                
+                calendarGrid.appendChild(dayEl);
+            }
+        }
+        
+        /**
+         * Displays the list of dues for a selected date in a modal.
+         * @param {Array} dues The array of customers with dues on that day.
+         * @param {string} dateString The formatted date string.
+         */
+        function showDuesForDate(dues, dateString) {
+            duesModalTitle.textContent = `Dues for ${dateString}`;
+            duesModalList.innerHTML = '';
+            
+            if (dues.length === 0) {
+                duesModalList.innerHTML += `<p class="text-gray-500">No dues for this date.</p>`;
+            } else {
+                dues.forEach(customer => {
+                    const dueItem = document.createElement('div');
+                    dueItem.className = 'bg-gray-100 p-3 rounded-lg shadow-sm';
+                    dueItem.innerHTML = `
+                        <p class="font-semibold">${customer.name} - Rs. ${customer.loanAmount.toFixed(2)}</p>
+                        <p class="text-sm text-gray-600">Account: ${customer.accountNumber}</p>
+                    `;
+                    duesModalList.appendChild(dueItem);
+                });
+            }
+            duesModalView.classList.remove('hidden');
+        }
+
+        closeDuesModalBtn.addEventListener('click', () => {
+            duesModalView.classList.add('hidden');
+        });
+        
+        prevMonthBtn.addEventListener('click', () => {
+            currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
+            renderCalendar(currentCalendarDate);
+        });
+
+        nextMonthBtn.addEventListener('click', () => {
+            currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+            renderCalendar(currentCalendarDate);
+        });
+
+        // --- Quotation Calculation ---
+        quotationForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const loanAmount = parseFloat(loanAmountQuotationInput.value);
+            const interestRate = 0.20;
+            const numberOfWeeks = 24;
+            const numberOfMonths = 5.5;
+            const interestRatePerMonth = 0.0364;
+            const interestRatePerWeek = 0.0084;
+
+            if (isNaN(loanAmount) || loanAmount <= 0) {
+                showCustomModal('Invalid Amount', 'Please enter a valid loan amount.');
+                quotationResultDiv.innerHTML = '';
+                return;
+            }
+
+            const totalRepayment = loanAmount * (1 + interestRate);
+            const interestAmount = loanAmount * interestRate;
+            const weeklyEmi = totalRepayment / numberOfWeeks;
+
+            quotationResultDiv.innerHTML = `
+                <p class="text-lg font-semibold text-gray-800">Results:</p>
+                <div class="space-y-2">
+                    <p class="text-sm text-gray-600">Loan Amount: <span class="font-bold text-lg text-primary">Rs. ${loanAmount.toFixed(2)}</span></p>
+                    <p class="text-sm text-gray-600">Interest Amount: <span class="font-bold text-lg text-primary">Rs. ${interestAmount.toFixed(2)}</span></p>
+                    <p class="text-sm text-gray-600">Total Repayment: <span class="font-bold text-lg text-primary">Rs. ${totalRepayment.toFixed(2)}</span></p>
+                    <p class="text-sm text-gray-600">Weekly EMI: <span class="font-bold text-lg text-primary">Rs. ${weeklyEmi.toFixed(2)}</span> (for ${numberOfWeeks} weeks)</p>
+                    <p class="text-sm text-gray-600">Interest % (total): <span class="font-bold text-primary">20% flat</span></p>
+                    <p class="text-sm text-gray-600">Interest %/month: <span class="font-bold text-primary">≈ ${(interestRatePerMonth * 100).toFixed(2)}%</span></p>
+                    <p class="text-sm text-gray-600">Interest %/week: <span class="font-bold text-primary">≈ ${(interestRatePerWeek * 100).toFixed(2)}%</span></p>
+                </div>
+            `;
+        });
+        // --- GPS Tracking (Admin & Collector) ---
+
+        /**
+         * Logs the collector's current GPS location to Firestore.
+         */
+        logLocationBtn.addEventListener('click', () => {
+            if (!auth.currentUser) {
+                showCustomModal('Error', 'You must be logged in to log your location.');
+                return;
+            }
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(async (position) => {
+                    const { latitude, longitude } = position.coords;
+                    const logData = {
+                        latitude,
+                        longitude,
+                        timestamp: new Date(),
+                        collectorEmail: auth.currentUser.email,
+                    };
+                    
+                    try {
+                        const logsColRef = collection(db, 'gps-logs');
+                        await addDoc(logsColRef, logData);
+                        locationStatus.textContent = `Location logged successfully at ${new Date().toLocaleTimeString()}.`;
+                        showCustomModal('Success', 'Location logged successfully.');
+                    } catch (error) {
+                        console.error("Error logging GPS location:", error);
+                        locationStatus.textContent = 'Failed to log location.';
+                        showCustomModal('Error', 'Failed to log location.');
+                    }
+                }, (error) => {
+                    console.error("Geolocation error:", error);
+                    locationStatus.textContent = `Error getting location: ${error.message}`;
+                    showCustomModal('Error', 'Error getting your location. Please check your browser settings.');
+                });
+            } else {
+                locationStatus.textContent = 'Geolocation is not supported by this browser.';
+                showCustomModal('Error', 'Geolocation is not supported by this browser.');
+            }
+        });
+        
+        /**
+         * Renders GPS logs for the selected collector (Admin view).
+         */
+        async function renderGpsLogs() {
+            if (currentUserRole !== 'admin' || !auth.currentUser) return;
+            const selectedCollectorEmail = collectorSelectGps.value;
+            
+            gpsLogList.innerHTML = '<p class="text-gray-500">Select a collector to view their logs.</p>';
+            if (!selectedCollectorEmail) return;
+
+            showLoading();
+            try {
+                const logsColRef = collection(db, 'gps-logs');
+                const q = query(logsColRef, where('collectorEmail', '==', selectedCollectorEmail));
+                const logsSnapshot = await getDocs(q);
+                
+                if (logsSnapshot.empty) {
+                    gpsLogList.innerHTML = '<p class="text-gray-500">No GPS logs found for this collector.</p>';
+                    return;
+                }
+                
+                gpsLogList.innerHTML = '';
+                logsSnapshot.docs.forEach(doc => {
+                    const log = doc.data();
+                    const logItem = document.createElement('div');
+                    logItem.className = 'p-3 bg-gray-100 rounded-lg shadow-sm';
+                    logItem.innerHTML = `
+                        <div class="flex justify-between items-center mb-1">
+                            <p class="font-semibold text-sm">${formatTimestamp(log.timestamp)}</p>
+                            <a href="https://www.google.com/maps/search/?api=1&query=${log.latitude},${log.longitude}" target="_blank" class="text-blue-500 hover:text-blue-700 transition-colors text-sm font-medium">Show Location</a>
+                        </div>
+                        <p class="text-xs text-gray-600">Lat: ${log.latitude.toFixed(4)}, Lon: ${log.longitude.toFixed(4)}</p>
+                    `;
+                    gpsLogList.appendChild(logItem);
+                });
+            } catch (error) {
+                console.error("Error fetching GPS logs:", error);
+                showCustomModal('Error', 'Failed to fetch GPS logs.');
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        collectorSelectGps.addEventListener('change', renderGpsLogs);
+
+        // Initial app setup
+        // The `onAuthStateChanged` listener handles the initial state
+    </script>
+</body>
+</html>
