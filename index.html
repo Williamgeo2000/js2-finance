@@ -35,6 +35,25 @@
         }
     </script>
     <style>
+        #sidebar-backdrop { display: none; }
+
+        @media (max-width: 767.98px) {
+            #sidebar {
+                width: min(16rem, 85vw);
+                overflow-y: auto;
+                transform: translateX(-100%);
+                visibility: hidden;
+                pointer-events: none;
+                transition: transform 200ms ease, visibility 200ms;
+            }
+            #sidebar[data-open="true"] {
+                transform: translateX(0);
+                visibility: visible;
+                pointer-events: auto;
+            }
+            #sidebar-backdrop[data-open="true"] { display: block; }
+        }
+
         /* Custom scrollbar for better aesthetics */
         ::-webkit-scrollbar {
             width: 8px;
@@ -93,23 +112,23 @@
     <div id="app-container" class="min-h-screen flex flex-col">
 
         <!-- Header -->
-        <header class="bg-white shadow-md p-4 flex items-center justify-between">
-            <div class="flex items-center">
-                <button id="hamburger-btn" class="text-gray-500 hover:text-gray-700 md:hidden mr-4">
+        <header class="bg-white shadow-md p-4 flex items-center justify-between gap-3">
+            <div class="flex shrink-0 items-center">
+                <button id="hamburger-btn" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" class="text-gray-500 hover:text-gray-700 md:hidden mr-3">
                     <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path>
                     </svg>
                 </button>
                 <h1 class="text-2xl font-bold text-primary">JS² Finance</h1>
             </div>
-            <div class="flex items-center space-x-4">
-                <span id="user-info" class="text-sm font-medium text-gray-600"></span>
-                <button id="logout-btn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors hidden">Logout</button>
+            <div class="flex min-w-0 items-center gap-2 md:gap-4">
+                <span id="user-info" class="min-w-0 truncate text-sm font-medium text-gray-600"></span>
+                <button id="logout-btn" class="shrink-0 px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors hidden">Logout</button>
             </div>
         </header>
 
         <!-- Main content area, including sidebar and dashboard views -->
-        <main class="flex-1 flex">
+        <main class="flex min-w-0 flex-1">
             <!-- Authentication Form (Shown by default, hidden on login) -->
             <div id="auth-section" class="flex-1 flex items-center justify-center min-h-full">
                 <div class="bg-white p-8 rounded-xl shadow-lg w-11/12 md:w-96">
@@ -130,10 +149,12 @@
             </div>
 
             <!-- Main App Content Container (Hidden by default) -->
-            <div id="main-app-container" class="flex-1 flex hidden">
+            <div id="main-app-container" class="min-w-0 flex-1 flex hidden">
                 <!-- Sidebar Navigation -->
-                <aside id="sidebar" class="fixed inset-y-0 left-0 transform -translate-x-full md:relative md:translate-x-0 md:flex flex-col w-64 bg-white shadow-lg p-6 min-h-full transition-transform duration-300 ease-in-out z-40">
-                    <nav class="flex-1 flex flex-col space-y-2">
+                <div id="sidebar-backdrop" class="fixed inset-0 z-30 bg-gray-900/40" aria-hidden="true"></div>
+                <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 flex min-h-full w-64 shrink-0 flex-col bg-white p-6 shadow-lg md:relative">
+                    <button id="close-sidebar-btn" type="button" aria-label="Close navigation" class="mb-3 self-end rounded px-2 text-2xl text-gray-600 md:hidden">&times;</button>
+                    <nav class="flex-1 flex flex-col space-y-2" aria-label="Main navigation">
                         <button id="nav-dashboard" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Dashboard</button>
                         <button id="nav-customers" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Customers</button>
                         <button id="nav-calendar" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Calendar</button>
@@ -144,7 +165,7 @@
                 </aside>
 
                 <!-- Main Content Area -->
-                <div id="main-content-area" class="flex-1 p-4 md:p-8">
+                <div id="main-content-area" class="min-w-0 flex-1 p-4 md:p-8">
                     <!-- All view content is now inside this container -->
                     
                     <!-- Dashboard View -->
@@ -195,7 +216,7 @@
                         </div>
 
                         <!-- Customer List Table -->
-                        <div class="overflow-x-auto bg-white rounded-lg shadow-md">
+                        <div class="max-w-full overflow-x-auto bg-white rounded-lg shadow-md">
                             <table class="min-w-full divide-y divide-gray-200">
                                 <thead class="bg-gray-50">
                                     <tr>
@@ -323,15 +344,17 @@
                                 </div>
                             </form>
                             <div class="mt-4 flex justify-end space-x-2">
-                                <button id="generate-receipt-btn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-semibold">Generate Receipt PDF</button>
+                                <button id="generate-receipt-btn" type="button" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors font-semibold">Generate Receipt PDF</button>
                                 <button id="whatsapp-share-btn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors font-semibold">WhatsApp Share</button>
                             </div>
+                            <p id="receipt-pdf-status" role="status" class="mt-2 text-right text-sm text-gray-700"></p>
                         </div>
                     </div>
 
                     <!-- Calendar View -->
                     <div id="view-calendar" class="view-content hidden p-6 bg-white rounded-xl shadow-lg">
-                        <h2 class="text-2xl font-bold mb-4">Upcoming Dues Calendar</h2>
+                        <h2 class="text-2xl font-bold mb-4">Weekly Dues Calendar</h2>
+                        <p class="mb-4 text-sm text-gray-600">Upcoming scheduled payments for open loans.</p>
                         <div class="flex items-center justify-between mb-4">
                             <button id="prev-month" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">&lt;</button>
                             <h3 id="current-month-year" class="text-xl font-semibold"></h3>
@@ -348,9 +371,7 @@
                             <div class="font-bold text-gray-500">Sat</div>
                             <!-- Calendar days will be inserted here -->
                         </div>
-                        <div id="dues-list-container" class="mt-6">
-                            <!-- A placeholder div for the dues list. The previous version directly manipulated a section, this new approach uses a dedicated, hidden container to avoid conflicts and improve management. -->
-                        </div>
+                        <p id="calendar-status" role="status" class="mt-4 text-sm text-gray-600"></p>
                     </div>
 
                     <!-- Quotation View -->
@@ -470,7 +491,8 @@
             getFirestore, 
             doc, 
             collection, 
-            getDocs, 
+            getDocs,
+            getDocsFromServer,
             getDoc, 
             addDoc, 
             setDoc, 
@@ -480,7 +502,8 @@
             where, 
             onSnapshot,
             serverTimestamp,
-            runTransaction 
+            runTransaction,
+            writeBatch
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         
         // Use a global placeholder for the Firebase config to prevent exposing keys
@@ -506,6 +529,8 @@
         const mainAppContainer = document.getElementById('main-app-container');
         const mainContentArea = document.getElementById('main-content-area');
         const sidebar = document.getElementById('sidebar');
+        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+        const closeSidebarBtn = document.getElementById('close-sidebar-btn');
         const hamburgerBtn = document.getElementById('hamburger-btn');
         const loginForm = document.getElementById('login-form');
         const loginError = document.getElementById('login-error');
@@ -540,11 +565,13 @@
         const addPaymentForm = document.getElementById('add-payment-form');
         const ledgerTimeline = document.getElementById('ledger-timeline');
         const generateReceiptBtn = document.getElementById('generate-receipt-btn');
+        const receiptPdfStatus = document.getElementById('receipt-pdf-status');
         const whatsappShareBtn = document.getElementById('whatsapp-share-btn');
         let currentCustomerId = null; // To keep track of the customer for the ledger
 
         // Calendar View
         const calendarGrid = document.getElementById('calendar-grid');
+        const calendarStatus = document.getElementById('calendar-status');
         const currentMonthYear = document.getElementById('current-month-year');
         const prevMonthBtn = document.getElementById('prev-month');
         const nextMonthBtn = document.getElementById('next-month');
@@ -555,7 +582,9 @@
         const duesModalList = document.getElementById('dues-modal-list');
         const closeDuesModalBtn = document.getElementById('close-dues-modal-btn');
         
+        const weeklyLoanTerm = 24;
         let currentCalendarDate = new Date();
+        let calendarRenderId = 0;
 
         // Quotation View elements
         const quotationForm = document.getElementById('quotation-form');
@@ -769,12 +798,32 @@
             }
         });
 
-        /**
-         * Toggles the mobile sidebar.
-         */
+        function setSidebarOpen(open) {
+            sidebar.dataset.open = String(open);
+            sidebarBackdrop.dataset.open = String(open);
+            hamburgerBtn.setAttribute('aria-expanded', String(open));
+        }
+
+        function dismissSidebar() {
+            setSidebarOpen(false);
+            hamburgerBtn.focus({ preventScroll: true });
+        }
+
         hamburgerBtn.addEventListener('click', () => {
-            sidebar.classList.toggle('-translate-x-full');
+            if (mainAppContainer.classList.contains('hidden')) return;
+            if (sidebar.dataset.open === 'true') {
+                dismissSidebar();
+                return;
+            }
+            setSidebarOpen(true);
+            closeSidebarBtn.focus({ preventScroll: true });
         });
+        closeSidebarBtn.addEventListener('click', dismissSidebar);
+        sidebarBackdrop.addEventListener('click', dismissSidebar);
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && sidebar.dataset.open === 'true') dismissSidebar();
+        });
+        window.matchMedia('(min-width: 768px)').addEventListener('change', () => setSidebarOpen(false));
 
         /**
          * Sets up UI elements based on the user's role.
@@ -830,6 +879,7 @@
             if (!auth.currentUser || !selectedView) return;
             if (selectedView.classList.contains('admin-only') && currentUserRole !== 'admin') return;
 
+            if (sidebar.dataset.open === 'true') dismissSidebar();
             Object.values(views).forEach(view => {
                 view.classList.toggle('hidden', view !== selectedView);
             });
@@ -862,10 +912,7 @@
             } else if (viewId === 'dashboard') {
                 fetchDashboardData();
             }
-            
-            if (window.innerWidth < 768) {
-                sidebar.classList.add('-translate-x-full');
-            }
+
         }
 
         navBtns.forEach(btn => {
@@ -1216,8 +1263,7 @@
                     document.getElementById('account-number').placeholder = '';
                 } catch (error) {
                     console.error("Error generating account number for display:", error);
-                    document.getElementById('account-number').value = 'Error';
-                    document.getElementById('account-number').placeholder = 'Error generating number';
+                    document.getElementById('account-number').placeholder = 'Assigned when saved';
                 } finally {
                     hideLoading();
                 }
@@ -1230,45 +1276,45 @@
         closeCustomerModalBtn.addEventListener('click', () => customerModalView.classList.add('hidden'));
         backToCustomersBtn.addEventListener('click', () => showView('customers'));
 
-        /**
-         * Gets the next account number for display without incrementing the Firestore counter.
-         * @returns {Promise<string>} The next account number string.
-         */
-        async function getNextAccountNumberForDisplay() {
-             const counterRef = doc(db, 'counters', 'customers');
-             const counterDoc = await getDoc(counterRef);
-             let currentNumber = 0;
-             if (counterDoc.exists()) {
-                 currentNumber = counterDoc.data().count;
-             }
-             const nextNumber = currentNumber + 1;
-             return `S${String(nextNumber).padStart(3, '0')}`;
+        function getNextCustomerSequence(customers) {
+            let highest = 0;
+            for (const customer of customers) {
+                const match = /^S(\d+)$/i.exec(String(customer.data().accountNumber ?? '').trim());
+                if (!match) continue;
+                const number = Number(match[1]);
+                if (Number.isSafeInteger(number)) highest = Math.max(highest, number);
+            }
+            return highest + 1;
         }
 
-        /**
-         * Generates the next available account number atomically.
-         * @returns {Promise<string>} The next account number.
-         */
-        async function generateNextAccountNumber() {
-            const counterRef = doc(db, 'counters', 'customers');
-            let nextAccountNumber = 'S001';
+        function formatAccountNumber(sequence) {
+            return `S${String(sequence).padStart(3, '0')}`;
+        }
 
-            try {
-                await runTransaction(db, async (transaction) => {
-                    const counterDoc = await transaction.get(counterRef);
-                    let currentNumber = 0;
-                    if (counterDoc.exists()) {
-                        currentNumber = counterDoc.data().count;
-                    }
-                    const newNumber = currentNumber + 1;
-                    nextAccountNumber = `S${String(newNumber).padStart(3, '0')}`;
-                    transaction.set(counterRef, { count: newNumber });
-                });
-            } catch (e) {
-                console.error("Transaction failed: ", e);
-                throw new Error("Failed to generate account number.");
-            }
-            return nextAccountNumber;
+        async function getNextAccountNumberForDisplay() {
+            const snapshot = await getDocsFromServer(collection(db, 'customers'));
+            return formatAccountNumber(getNextCustomerSequence(snapshot.docs));
+        }
+
+        async function addCustomerWithNextAccountNumber(customerData) {
+            const customersRef = collection(db, 'customers');
+            const newCustomerRef = doc(customersRef);
+            const counterRef = doc(db, 'counters', 'customers');
+
+            return runTransaction(db, async transaction => {
+                // Creates and deletes update this document so allocation retries if the list changes.
+                await transaction.get(counterRef);
+                const snapshot = await getDocsFromServer(customersRef);
+                const sequence = getNextCustomerSequence(snapshot.docs);
+                const accountNumber = formatAccountNumber(sequence);
+
+                transaction.set(newCustomerRef, { ...customerData, accountNumber });
+                transaction.set(counterRef, {
+                    count: sequence,
+                    lastCustomerChangeAt: serverTimestamp()
+                }, { merge: true });
+                return accountNumber;
+            });
         }
 
         /**
@@ -1298,17 +1344,15 @@
             showLoading();
 
             try {
-                let accountNumber = e.target['account-number'].value;
+                const accountNumber = e.target['account-number'].value;
                 let weeklyCollectionAmount = 0;
                 
                 if (!customerId) {
                     const loanAmount = parseFloat(e.target['loan-amount'].value);
                     const interestRate = 0.20;
-                    const numberOfWeeks = 24;
+                    const numberOfWeeks = weeklyLoanTerm;
                     const totalRepayment = loanAmount * (1 + interestRate);
                     weeklyCollectionAmount = totalRepayment / numberOfWeeks;
-                    
-                    await generateNextAccountNumber();
                 }
 
                 const customerData = {
@@ -1335,8 +1379,8 @@
                     showCustomModal('Success', `Customer ${customerData.accountNumber} updated successfully!`);
                     customerModalView.classList.add('hidden');
                 } else {
-                    const newCustomerRef = await addDoc(collection(db, 'customers'), customerData);
-                    showCustomModal('Success', `New customer ${customerData.accountNumber} added!`);
+                    const savedAccountNumber = await addCustomerWithNextAccountNumber(customerData);
+                    showCustomModal('Success', `New customer ${savedAccountNumber} added!`);
                     customerModalView.classList.add('hidden');
                 }
             } catch (error) {
@@ -1360,7 +1404,12 @@
                 const deletePromises = paymentsSnapshot.docs.map(doc => deleteDoc(doc.ref));
                 await Promise.all(deletePromises);
                 
-                await deleteDoc(doc(db, 'customers', customerId));
+                const batch = writeBatch(db);
+                batch.delete(doc(db, 'customers', customerId));
+                batch.set(doc(db, 'counters', 'customers'), {
+                    lastCustomerChangeAt: serverTimestamp()
+                }, { merge: true });
+                await batch.commit();
                 showCustomModal('Success', 'Customer and all payments deleted successfully.');
             } catch (error) {
                 console.error("Error deleting customer:", error);
@@ -1515,6 +1564,7 @@
          */
         async function openLedgerModal(customerId) {
             currentCustomerId = customerId;
+            receiptPdfStatus.textContent = '';
             showLoading();
             try {
                 const customerDoc = await getDoc(doc(db, 'customers', customerId));
@@ -1647,35 +1697,62 @@
          * Generates a PDF receipt for the last payment.
          */
         generateReceiptBtn.addEventListener('click', async () => {
-            if (!currentCustomerId) return;
-            const customerDoc = await getDoc(doc(db, 'customers', currentCustomerId));
-            if (!customerDoc.exists()) return;
-            const customer = customerDoc.data();
-            
-            const paymentsColRef = collection(db, 'customers', currentCustomerId, 'payments');
-            const q = query(paymentsColRef);
-            const paymentsSnapshot = await getDocs(q);
-            const payments = paymentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            if (payments.length === 0) {
-                showCustomModal('No Payments', 'No payments found to generate a receipt.');
-                return;
+            const customerId = currentCustomerId;
+            if (!customerId || generateReceiptBtn.disabled) return;
+
+            function ledgerIsOpen() {
+                return currentCustomerId === customerId && !ledgerModalView.classList.contains('hidden');
             }
-            
-            payments.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-            const lastPayment = payments[0];
-            
-            const { jsPDF } = window.jspdf;
-            const doc = new jsPDF();
-            doc.setFontSize(20);
-            doc.text("JS² Finance - Payment Receipt", 10, 20);
-            doc.setFontSize(12);
-            doc.text(`Customer Name: ${customer.name}`, 10, 40);
-            doc.text(`Account Number: ${customer.accountNumber}`, 10, 50);
-            doc.text(`Payment Amount: Rs. ${lastPayment.amount.toFixed(2)}`, 10, 60);
-            doc.text(`Payment Date: ${formatTimestamp(lastPayment.timestamp)}`, 10, 70);
-            doc.text(`Received By: ${lastPayment.collector}`, 10, 80);
-            doc.save(`receipt_${customer.accountNumber}.pdf`);
+
+            generateReceiptBtn.disabled = true;
+            receiptPdfStatus.textContent = 'Preparing receipt…';
+
+            try {
+                const customerDoc = await getDoc(doc(db, 'customers', customerId));
+                if (!ledgerIsOpen()) return;
+                if (!customerDoc.exists()) {
+                    receiptPdfStatus.textContent = 'This customer record could not be found.';
+                    return;
+                }
+
+                const paymentsSnapshot = await getDocs(collection(db, 'customers', customerId, 'payments'));
+                if (!ledgerIsOpen()) return;
+                const payments = paymentsSnapshot.docs.map(paymentDoc => paymentDoc.data());
+                if (payments.length === 0) {
+                    receiptPdfStatus.textContent = 'No payments found for this customer.';
+                    return;
+                }
+
+                payments.sort((a, b) => (b.timestamp?.toMillis?.() ?? 0) - (a.timestamp?.toMillis?.() ?? 0));
+                const lastPayment = payments[0];
+                const customer = customerDoc.data();
+
+                const Pdf = window.jspdf?.jsPDF;
+                if (!Pdf) {
+                    receiptPdfStatus.textContent = 'The PDF library did not load. Refresh the app and try again.';
+                    return;
+                }
+
+                const receiptPdf = new Pdf();
+                receiptPdf.setFontSize(20);
+                receiptPdf.text('JS² Finance - Payment Receipt', 10, 20);
+                receiptPdf.setFontSize(12);
+                receiptPdf.text(`Customer Name: ${customer.name}`, 10, 40);
+                receiptPdf.text(`Account Number: ${customer.accountNumber}`, 10, 50);
+                receiptPdf.text(`Payment Amount: Rs. ${lastPayment.amount.toFixed(2)}`, 10, 60);
+                receiptPdf.text(`Payment Date: ${formatTimestamp(lastPayment.timestamp)}`, 10, 70);
+                receiptPdf.text(`Received By: ${lastPayment.collector}`, 10, 80);
+                const filename = `receipt_${customer.accountNumber}.pdf`;
+                receiptPdf.save(filename);
+                receiptPdfStatus.textContent = `Download requested for ${filename}.`;
+            } catch (error) {
+                console.error('Error generating payment receipt:', error);
+                if (ledgerIsOpen()) {
+                    receiptPdfStatus.textContent = 'Could not generate the receipt. Please try again.';
+                }
+            } finally {
+                generateReceiptBtn.disabled = false;
+            }
         });
 
         /**
@@ -1808,82 +1885,117 @@
         }
         
         // --- Calendar View ---
-        
-        /**
-         * Renders the calendar grid for a given month.
-         * @param {Date} date The date to render the calendar for.
-         */
+
+        const calendarDayMs = 24 * 60 * 60 * 1000;
+        const calendarWeekMs = 7 * calendarDayMs;
+
+        function getScheduledDues(customers, year, month, today) {
+            const start = Math.max(Date.UTC(year, month, 1), today);
+            const end = Date.UTC(year, month + 1, 1);
+            const duesByDay = new Map();
+            if (start >= end) return duesByDay;
+
+            for (const customer of customers) {
+                const status = String(customer.status ?? '').trim().toLowerCase();
+                if (status === 'paid' || status === 'closed' || Number(customer.balance) <= 0) continue;
+
+                // Loan dates are date-only values. Calculate in UTC to keep the same calendar day.
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(customer.loanDate)) continue;
+                const loanDay = Date.parse(customer.loanDate);
+                if (!Number.isFinite(loanDay)) continue;
+
+                let amount = Number(customer.weeklyCollectionAmount);
+                if (!(amount > 0)) amount = Number(customer.loanAmount) * 1.20 / weeklyLoanTerm;
+                if (!Number.isFinite(amount) || amount <= 0) continue;
+
+                const firstWeek = Math.max(1, Math.ceil((start - loanDay) / calendarWeekMs));
+                for (let week = firstWeek; week <= weeklyLoanTerm; week++) {
+                    const dueDay = loanDay + week * calendarWeekMs;
+                    if (dueDay >= end) break;
+                    const day = new Date(dueDay).getUTCDate();
+                    if (!duesByDay.has(day)) duesByDay.set(day, []);
+                    duesByDay.get(day).push({ customer, amount, week });
+                }
+            }
+            return duesByDay;
+        }
+
         async function renderCalendar(date) {
             if (!auth.currentUser) return;
-            
+            const requestId = ++calendarRenderId;
             const year = date.getFullYear();
             const month = date.getMonth();
-            currentMonthYear.textContent = `${date.toLocaleString('default', { month: 'long' })} ${year}`;
+            const now = new Date();
+            const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 
-            const firstDayOfMonth = new Date(year, month, 1).getDay();
-            const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
-            
-            calendarGrid.innerHTML = `
-                <div class="font-bold text-gray-500">Sun</div>
-                <div class="font-bold text-gray-500">Mon</div>
-                <div class="font-bold text-gray-500">Tue</div>
-                <div class="font-bold text-gray-500">Wed</div>
-                <div class="font-bold text-gray-500">Thu</div>
-                <div class="font-bold text-gray-500">Fri</div>
-                <div class="font-bold text-gray-500">Sat</div>
-            `;
-            
-            for (let i = 0; i < firstDayOfMonth; i++) {
+            currentMonthYear.textContent = `${date.toLocaleString('default', { month: 'long' })} ${year}`;
+            calendarStatus.textContent = 'Loading scheduled payments…';
+            calendarGrid.replaceChildren();
+
+            let duesByDay;
+            try {
+                const snapshot = await getDocs(collection(db, 'customers'));
+                if (requestId !== calendarRenderId) return;
+                duesByDay = getScheduledDues(snapshot.docs.map(customerDoc => customerDoc.data()), year, month, today);
+            } catch (error) {
+                if (requestId !== calendarRenderId) return;
+                console.error('Error loading the dues calendar:', error);
+                calendarStatus.textContent = 'Could not load scheduled payments. Try opening the Calendar again.';
+                return;
+            }
+
+            for (const weekday of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) {
+                const heading = document.createElement('div');
+                heading.className = 'font-bold text-gray-500';
+                heading.textContent = weekday;
+                calendarGrid.appendChild(heading);
+            }
+
+            const firstWeekday = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            for (let i = 0; i < firstWeekday; i++) {
                 calendarGrid.appendChild(document.createElement('div'));
             }
 
-            const customersColRef = collection(db, 'customers');
-            const customersSnapshot = await getDocs(customersColRef);
-            const customers = customersSnapshot.docs.map(doc => doc.data());
-            
-            for (let day = 1; day <= lastDayOfMonth; day++) {
-                const dayEl = document.createElement('div');
-                dayEl.className = 'p-2 rounded-lg hover:bg-primary-light cursor-pointer transition-colors';
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dues = duesByDay.get(day);
+                const dayEl = document.createElement(dues ? 'button' : 'div');
                 dayEl.textContent = day;
-                
-                const duesToday = customers.filter(c => {
-                    const loanDate = new Date(c.loanDate);
-                    return loanDate.getDate() === day && loanDate.getMonth() === month;
-                });
-                
-                if (duesToday.length > 0) {
-                    dayEl.classList.add('bg-yellow-200', 'text-yellow-800', 'font-semibold');
-                    dayEl.title = `${duesToday.length} due collections`;
-                    dayEl.addEventListener('click', () => showDuesForDate(duesToday, `${day}/${month + 1}/${year}`));
+
+                if (dues) {
+                    const label = `${day}/${month + 1}/${year}`;
+                    dayEl.type = 'button';
+                    dayEl.className = 'rounded-lg bg-yellow-200 p-2 font-semibold text-yellow-800 hover:bg-yellow-300';
+                    dayEl.title = `${dues.length} scheduled payment(s)`;
+                    dayEl.setAttribute('aria-label', `${label}: ${dayEl.title}`);
+                    dayEl.addEventListener('click', () => showDuesForDate(dues, label));
                 } else {
-                    dayEl.classList.add('bg-gray-200', 'text-gray-600');
+                    dayEl.className = 'rounded-lg bg-gray-200 p-2 text-gray-600';
                 }
-                
+
                 calendarGrid.appendChild(dayEl);
             }
+            calendarStatus.textContent = duesByDay.size ? '' : 'No upcoming payments scheduled for this month.';
         }
-        
-        /**
-         * Displays the list of dues for a selected date in a modal.
-         * @param {Array} dues The array of customers with dues on that day.
-         * @param {string} dateString The formatted date string.
-         */
+
         function showDuesForDate(dues, dateString) {
             duesModalTitle.textContent = `Dues for ${dateString}`;
-            duesModalList.innerHTML = '';
-            
-            if (dues.length === 0) {
-                duesModalList.innerHTML += `<p class="text-gray-500">No dues for this date.</p>`;
-            } else {
-                dues.forEach(customer => {
-                    const dueItem = document.createElement('div');
-                    dueItem.className = 'bg-gray-100 p-3 rounded-lg shadow-sm';
-                    dueItem.innerHTML = `
-                        <p class="font-semibold">${customer.name} - Rs. ${customer.loanAmount.toFixed(2)}</p>
-                        <p class="text-sm text-gray-600">Account: ${customer.accountNumber}</p>
-                    `;
-                    duesModalList.appendChild(dueItem);
-                });
+            duesModalList.replaceChildren();
+
+            const sortedDues = [...dues].sort((a, b) =>
+                accountNumberCollator.compare(a.customer.accountNumber ?? '', b.customer.accountNumber ?? '')
+            );
+            for (const { customer, amount, week } of sortedDues) {
+                const dueItem = document.createElement('div');
+                dueItem.className = 'rounded-lg bg-gray-100 p-3 shadow-sm';
+                const summary = document.createElement('p');
+                summary.className = 'font-semibold';
+                summary.textContent = `${customer.name} · Rs. ${amount.toFixed(2)}`;
+                const details = document.createElement('p');
+                details.className = 'text-sm text-gray-600';
+                details.textContent = `Account: ${customer.accountNumber} · Week ${week} of ${weeklyLoanTerm}`;
+                dueItem.append(summary, details);
+                duesModalList.appendChild(dueItem);
             }
             duesModalView.classList.remove('hidden');
         }
@@ -1891,23 +2003,23 @@
         closeDuesModalBtn.addEventListener('click', () => {
             duesModalView.classList.add('hidden');
         });
-        
-        prevMonthBtn.addEventListener('click', () => {
-            currentCalendarDate.setMonth(currentCalendarDate.getMonth() - 1);
-            renderCalendar(currentCalendarDate);
-        });
 
-        nextMonthBtn.addEventListener('click', () => {
-            currentCalendarDate.setMonth(currentCalendarDate.getMonth() + 1);
+        function moveCalendarMonth(offset) {
+            currentCalendarDate = new Date(
+                currentCalendarDate.getFullYear(), currentCalendarDate.getMonth() + offset, 1
+            );
             renderCalendar(currentCalendarDate);
-        });
+        }
+
+        prevMonthBtn.addEventListener('click', () => moveCalendarMonth(-1));
+        nextMonthBtn.addEventListener('click', () => moveCalendarMonth(1));
 
         // --- Quotation Calculation ---
         quotationForm.addEventListener('submit', (e) => {
             e.preventDefault();
             const loanAmount = parseFloat(loanAmountQuotationInput.value);
             const interestRate = 0.20;
-            const numberOfWeeks = 24;
+            const numberOfWeeks = weeklyLoanTerm;
             const numberOfMonths = 5.5;
             const interestRatePerMonth = 0.0364;
             const interestRatePerWeek = 0.0084;
