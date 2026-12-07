@@ -104,7 +104,6 @@
             </div>
             <div class="flex items-center space-x-4">
                 <span id="user-info" class="text-sm font-medium text-gray-600"></span>
-                <button id="install-app-btn" type="button" class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary-dark transition-colors">Install App</button>
                 <button id="logout-btn" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors hidden">Logout</button>
             </div>
         </header>
@@ -413,13 +412,19 @@
                     <!-- GPS Tracking View (Admin only) -->
                     <div id="view-gps" class="view-content hidden p-6 bg-white rounded-xl shadow-lg admin-only">
                         <h2 class="text-2xl font-bold mb-4">Collector GPS Tracking</h2>
-                        <p class="text-gray-600 mb-4">Note: This is a placeholder. A full, live GPS tracker requires a more complex backend. This app will show manually logged locations for a chosen collector.</p>
                         <div class="mb-4">
                             <label for="collector-select-gps" class="block text-sm font-medium text-gray-700">Select Collector</label>
                             <select id="collector-select-gps" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                                 <!-- Collector options will be populated here -->
                             </select>
                         </div>
+                        <div class="mb-4 rounded-lg border border-gray-200 p-4">
+                            <h3 class="mb-2 font-semibold">Live Location</h3>
+                            <p id="live-gps-status" class="text-sm text-gray-700">Select a collector to view their live location.</p>
+                            <p id="live-gps-details" class="mt-1 text-sm text-gray-600"></p>
+                            <a id="live-gps-map" class="mt-2 inline-block font-medium text-primary" target="_blank" rel="noopener noreferrer" style="display:none">Open in Google Maps</a>
+                        </div>
+                        <h3 class="mb-2 font-semibold">Manually Logged Locations</h3>
                         <div id="gps-log-list" class="bg-gray-50 p-4 rounded-lg max-h-64 overflow-y-auto space-y-2">
                             <!-- GPS logs will be inserted here -->
                         </div>
@@ -427,7 +432,11 @@
                     
                     <!-- Collector's Manual Location Logger (visible to collectors only) -->
                     <div id="collector-gps-manual" class="collector-only p-6 bg-white rounded-xl shadow-lg mt-6">
-                        <h2 class="text-2xl font-bold mb-4">Log My Location</h2>
+                        <h2 class="text-2xl font-bold mb-4">Location Sharing</h2>
+                        <p class="mb-3 text-sm text-gray-600">Share your latest location with your administrator while this app is visible. You can stop sharing at any time.</p>
+                        <button id="toggle-live-sharing" type="button" class="rounded-lg bg-primary px-4 py-2 font-semibold text-white">Start Live Sharing</button>
+                        <p id="live-sharing-status" role="status" class="mt-2 mb-5 text-sm text-gray-600">Live sharing is off.</p>
+                        <h3 class="mb-2 font-semibold">Log My Location</h3>
                         <p class="text-gray-600 mb-4">Use this button to manually log your current GPS location for admin tracking.</p>
                         <button id="log-location-btn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 font-semibold transition-colors">Log Current Location</button>
                         <div id="location-status" class="mt-4 text-sm text-gray-600"></div>
@@ -442,7 +451,8 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { 
-            getAuth, 
+            initializeAuth,
+            inMemoryPersistence,
             signInWithEmailAndPassword, 
             signOut, 
             onAuthStateChanged,
@@ -461,7 +471,8 @@
             deleteDoc, 
             query, 
             where, 
-            onSnapshot, 
+            onSnapshot,
+            serverTimestamp,
             runTransaction 
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         
@@ -478,7 +489,8 @@
 
         // Initialize Firebase
         const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
+        // Require a fresh login on each app launch or page reload.
+        const auth = initializeAuth(app, { persistence: inMemoryPersistence });
         const db = getFirestore(app);
 
         // UI Element References
@@ -570,6 +582,10 @@
         let allCustomers = [];
         let allCollectors = [];
         let allUsers = [];
+        const presenceBadges = new Map();
+        const presenceTimeoutMs = 75000;
+        let stopCollectorPresence = null;
+        let stopWatchingUsers = null;
         let currentUserRole = null;
         let unsubscribeCustomers = null;
         let dashboardChart = null;
@@ -663,14 +679,49 @@
 
         // --- Core Application Logic ---
 
+        function startCollectorPresence(user, userRef) {
+            let writePending = false;
+
+            async function sendHeartbeat() {
+                if (auth.currentUser !== user || document.hidden || !navigator.onLine || writePending) return;
+
+                writePending = true;
+                try {
+                    await updateDoc(userRef, 'presenceLastSeen', serverTimestamp());
+                } catch (error) {
+                    console.error('Could not update collector presence:', error);
+                } finally {
+                    writePending = false;
+                }
+            }
+
+            const interval = window.setInterval(sendHeartbeat, 25000);
+            document.addEventListener('visibilitychange', sendHeartbeat);
+            window.addEventListener('online', sendHeartbeat);
+            sendHeartbeat();
+
+            return () => {
+                window.clearInterval(interval);
+                document.removeEventListener('visibilitychange', sendHeartbeat);
+                window.removeEventListener('online', sendHeartbeat);
+            };
+        }
+
         /**
          * Listens for authentication state changes and updates the UI accordingly.
          */
         onAuthStateChanged(auth, async (user) => {
+            stopCollectorPresence?.();
+            stopCollectorPresence = null;
+            stopWatchingUsers?.();
+            stopLiveLocationSharing();
+            stopWatchingLiveLocation();
+
             if (user) {
                 const usersColRef = collection(db, 'users');
                 const q = query(usersColRef, where('email', '==', user.email));
                 const userDocs = await getDocs(q);
+                if (auth.currentUser !== user) return;
 
                 if (!userDocs.empty) {
                     const userDoc = userDocs.docs[0];
@@ -684,7 +735,9 @@
                     setupRoleBasedUI(currentUserRole);
                     showView('dashboard');
 
-                    fetchUsers();
+                    if (currentUserRole === 'collector') {
+                        stopCollectorPresence = startCollectorPresence(user, userDoc.ref);
+                    }
                     fetchCollectors();
                     fetchCustomers();
                     setupDashboardChart();
@@ -718,7 +771,7 @@
          * @param {string} role The user's role ('admin' or 'collector').
          */
         function setupRoleBasedUI(role) {
-            const adminElements = document.querySelectorAll('.admin-only');
+            const adminElements = document.querySelectorAll('.admin-only:not(.view-content)');
             const collectorElements = document.querySelectorAll('.collector-only');
 
             if (role === 'admin') {
@@ -763,35 +816,39 @@
          * @param {string} viewId The ID of the view to show.
          */
         function showView(viewId) {
-            if (!auth.currentUser) {
-                return;
-            }
+            const selectedView = views[viewId];
+            if (!auth.currentUser || !selectedView) return;
+            if (selectedView.classList.contains('admin-only') && currentUserRole !== 'admin') return;
 
-            const views = document.querySelectorAll('.view-content');
-            views.forEach(view => view.classList.add('hidden'));
+            Object.values(views).forEach(view => {
+                view.classList.toggle('hidden', view !== selectedView);
+            });
             navBtns.forEach(btn => {
                 btn.classList.remove('bg-primary', 'text-white');
                 btn.classList.add('text-gray-600', 'hover:bg-gray-200');
             });
             
-            const selectedView = document.getElementById(`view-${viewId}`);
-            if (selectedView) {
-                selectedView.classList.remove('hidden');
-                const navBtn = document.getElementById(`nav-${viewId}`);
-                if (navBtn) {
-                     navBtn.classList.add('bg-primary', 'text-white');
-                     navBtn.classList.remove('text-gray-600', 'hover:bg-gray-200');
-                }
+            const navBtn = document.getElementById(`nav-${viewId}`);
+            if (navBtn) {
+                navBtn.classList.add('bg-primary', 'text-white');
+                navBtn.classList.remove('text-gray-600', 'hover:bg-gray-200');
             }
+
+            collectorGpsManual.classList.toggle('hidden', viewId !== 'dashboard' || currentUserRole !== 'collector');
+
+            if (viewId !== 'users') stopWatchingUsers?.();
+            if (viewId !== 'gps') stopWatchingLiveLocation();
 
             if (viewId === 'customers') {
                 fetchCustomers();
             } else if (viewId === 'calendar') {
                 renderCalendar(currentCalendarDate);
-            } else if (viewId === 'users' && currentUserRole === 'admin') {
-                fetchUsers();
+            } else if (viewId === 'users') {
+                watchUsers();
             } else if (viewId === 'gps' && currentUserRole === 'admin') {
-                fetchCollectors().then(() => renderGpsLogs());
+                fetchCollectors().then(() => {
+                    if (!views.gps.classList.contains('hidden')) showSelectedCollectorLocations();
+                });
             } else if (viewId === 'dashboard') {
                 fetchDashboardData();
             }
@@ -809,31 +866,66 @@
 
         // --- User Management (Admin Only) ---
 
-        /**
-         * Fetches all users from Firestore and displays them.
-         */
-        async function fetchUsers() {
-            if (currentUserRole !== 'admin') return;
-            showLoading();
-            try {
-                const usersColRef = collection(db, 'users');
-                const usersSnapshot = await getDocs(usersColRef);
-                allUsers = usersSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                renderUserList(allUsers);
-            } catch (error) {
-                console.error("Error fetching users:", error);
-                showCustomModal('Error', 'Failed to fetch user list.');
-            } finally {
-                hideLoading();
+        function watchUsers() {
+            if (currentUserRole !== 'admin' || stopWatchingUsers) return;
+
+            allUsers = [];
+            presenceBadges.clear();
+            userListDiv.textContent = 'Loading users…';
+            let hasSnapshot = false;
+            const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
+                const users = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                const listChanged = !hasSnapshot || users.length !== allUsers.length ||
+                    users.some((user, index) => {
+                        const previous = allUsers[index];
+                        return user.id !== previous.id || user.email !== previous.email || user.role !== previous.role;
+                    });
+
+                allUsers = users;
+                hasSnapshot = true;
+                if (listChanged) renderUserList(users);
+                refreshPresenceBadges();
+            }, error => {
+                console.error('Error watching users:', error);
+                stopWatchingUsers?.();
+                userListDiv.textContent = 'Failed to load users.';
+            });
+
+            const interval = window.setInterval(refreshPresenceBadges, 1000);
+            stopWatchingUsers = () => {
+                unsubscribe();
+                window.clearInterval(interval);
+                stopWatchingUsers = null;
+                allUsers = [];
+                presenceBadges.clear();
+            };
+        }
+
+        function refreshPresenceBadges() {
+            const now = Date.now();
+            for (const user of allUsers) {
+                const badge = presenceBadges.get(user.id);
+                if (!badge) continue;
+
+                const lastSeen = user.presenceLastSeen?.toMillis() ?? -Infinity;
+                const online = now - lastSeen < presenceTimeoutMs;
+                const status = online ? 'Online' : 'Offline';
+                if (badge.textContent === status) continue;
+
+                badge.textContent = status;
+                badge.className = online
+                    ? 'rounded-full px-2 py-1 text-xs font-medium bg-green-100 text-green-800'
+                    : 'rounded-full px-2 py-1 text-xs font-medium bg-gray-100 text-gray-700';
             }
         }
-        
+
         /**
          * Renders the list of users in the user management view.
          * @param {Array} users The array of user objects.
          */
         function renderUserList(users) {
             userListDiv.innerHTML = '';
+            presenceBadges.clear();
             users.forEach(user => {
                 const userCard = document.createElement('div');
                 userCard.className = 'bg-gray-50 p-4 rounded-lg shadow-sm flex items-center justify-between';
@@ -841,10 +933,14 @@
                     <div>
                         <p class="font-semibold text-lg">${user.email}</p>
                         <p class="text-sm text-gray-600">Role: <span class="capitalize font-medium">${user.role}</span></p>
-                        <p class="text-xs text-gray-400">Firestore Doc ID (User UID): ${user.id}</p>
                     </div>
-                    <button data-id="${user.id}" class="delete-user-btn px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">Delete</button>
+                    <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        ${user.role === 'collector' ? '<span class="collector-presence" role="status"></span>' : ''}
+                        <button data-id="${user.id}" class="delete-user-btn px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">Delete</button>
+                    </div>
                 `;
+                const badge = userCard.querySelector('.collector-presence');
+                if (badge) presenceBadges.set(user.id, badge);
                 userListDiv.appendChild(userCard);
             });
             document.querySelectorAll('.delete-user-btn').forEach(btn => {
@@ -869,7 +965,6 @@
                 await deleteDoc(doc(db, 'users', userId));
                 showCustomModal('Success', 'User document deleted from Firestore. Note: The corresponding Firebase Authentication account must be manually deleted from the Firebase console.');
 
-                fetchUsers();
             } catch (error) {
                 console.error("Error deleting user:", error);
                 showCustomModal('Error', `Failed to delete user: ${error.message}`);
@@ -922,7 +1017,6 @@
                 });
                 showCustomModal('Success', `New user "${email}" added with role "${role}"!`);
                 userModalView.classList.add('hidden');
-                fetchUsers();
             } catch (error) {
                 console.error("Error adding user:", error);
                 showCustomModal('Error', `Failed to add user: ${error.message}`);
@@ -954,6 +1048,7 @@
          * Renders the collector dropdown for the GPS tracking view.
          */
         function renderCollectorsDropdown() {
+            const selected = collectorSelectGps.value;
             collectorSelectGps.innerHTML = '<option value="">Select a collector</option>';
             allCollectors.forEach(collector => {
                 const option = document.createElement('option');
@@ -961,6 +1056,9 @@
                 option.textContent = collector.email;
                 collectorSelectGps.appendChild(option);
             });
+            if (allCollectors.some(collector => collector.email === selected)) {
+                collectorSelectGps.value = selected;
+            }
         }
 
         /**
@@ -987,13 +1085,18 @@
             });
         }
         
+        const accountNumberCollator = new Intl.Collator('en', { numeric: true });
+
         /**
          * Renders the customer list table.
          * @param {Array} customers The array of customer objects.
          */
         function renderCustomers(customers) {
             customersTableBody.innerHTML = '';
-            customers.forEach(customer => {
+            const sortedCustomers = [...customers].sort((first, second) =>
+                accountNumberCollator.compare(first.accountNumber ?? '', second.accountNumber ?? '')
+            );
+            sortedCustomers.forEach(customer => {
                 const row = document.createElement('tr');
                 row.className = 'hover:bg-gray-50';
                 
@@ -1037,11 +1140,9 @@
                 });
             });
 
-            if (currentUserRole !== 'admin') {
-                document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
-            } else {
-                document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
-            }
+            customersTableBody.querySelectorAll('.admin-only').forEach(button => {
+                button.classList.toggle('hidden', currentUserRole !== 'admin');
+            });
         }
         
         /**
@@ -1865,30 +1966,42 @@
             }
         });
         
+        let gpsLogsRequestId = 0;
+
         /**
          * Renders GPS logs for the selected collector (Admin view).
          */
         async function renderGpsLogs() {
             if (currentUserRole !== 'admin' || !auth.currentUser) return;
+            const requestId = ++gpsLogsRequestId;
             const selectedCollectorEmail = collectorSelectGps.value;
-            
-            gpsLogList.innerHTML = '<p class="text-gray-500">Select a collector to view their logs.</p>';
-            if (!selectedCollectorEmail) return;
 
-            showLoading();
+            gpsLogList.scrollTop = 0;
+            if (!selectedCollectorEmail) {
+                gpsLogList.innerHTML = '<p class="text-gray-500">Select a collector to view their logs.</p>';
+                return;
+            }
+
+            gpsLogList.innerHTML = '<p class="text-gray-500">Loading GPS logs…</p>';
             try {
                 const logsColRef = collection(db, 'gps-logs');
                 const q = query(logsColRef, where('collectorEmail', '==', selectedCollectorEmail));
                 const logsSnapshot = await getDocs(q);
+                if (requestId !== gpsLogsRequestId) return;
+
                 
                 if (logsSnapshot.empty) {
                     gpsLogList.innerHTML = '<p class="text-gray-500">No GPS logs found for this collector.</p>';
                     return;
                 }
                 
+                const logs = logsSnapshot.docs.map(doc => doc.data());
+                logs.sort((first, second) =>
+                    (second.timestamp?.toMillis() ?? -Infinity) - (first.timestamp?.toMillis() ?? -Infinity)
+                );
+
                 gpsLogList.innerHTML = '';
-                logsSnapshot.docs.forEach(doc => {
-                    const log = doc.data();
+                logs.forEach(log => {
                     const logItem = document.createElement('div');
                     logItem.className = 'p-3 bg-gray-100 rounded-lg shadow-sm';
                     logItem.innerHTML = `
@@ -1901,48 +2014,187 @@
                     gpsLogList.appendChild(logItem);
                 });
             } catch (error) {
+                if (requestId !== gpsLogsRequestId) return;
                 console.error("Error fetching GPS logs:", error);
-                showCustomModal('Error', 'Failed to fetch GPS logs.');
-            } finally {
-                hideLoading();
+                gpsLogList.innerHTML = '<p class="text-red-600">Failed to fetch GPS logs.</p>';
             }
         }
         
-        collectorSelectGps.addEventListener('change', renderGpsLogs);
+        const liveSharingButton = document.getElementById('toggle-live-sharing');
+        const liveSharingStatus = document.getElementById('live-sharing-status');
+        const liveGpsStatus = document.getElementById('live-gps-status');
+        const liveGpsDetails = document.getElementById('live-gps-details');
+        const liveGpsMap = document.getElementById('live-gps-map');
+        const liveLocationIntervalMs = 15000;
+        const liveLocationExpiryMs = 45000;
+        let liveSharingSession = null;
+        let stopLiveLocationListener = null;
+
+        function stopLiveLocationSharing(message = 'Live sharing is off.') {
+            liveSharingSession?.stop();
+            liveSharingSession = null;
+            liveSharingButton.textContent = 'Start Live Sharing';
+            liveSharingStatus.textContent = message;
+        }
+
+        function startLiveLocationSharing(user) {
+            let requestPending = false;
+            let foregroundVersion = 0;
+            const locationRef = doc(db, 'live-locations', user.email);
+
+            const session = {
+                stop() {
+                    window.clearInterval(interval);
+                    document.removeEventListener('visibilitychange', onVisibilityChange);
+                    window.removeEventListener('online', requestLocation);
+                }
+            };
+
+            function canShare() {
+                return liveSharingSession === session && auth.currentUser === user && !document.hidden;
+            }
+
+            function requestLocation() {
+                if (!canShare() || requestPending) return;
+                if (!navigator.onLine) {
+                    liveSharingStatus.textContent = 'Waiting for an internet connection…';
+                    return;
+                }
+                requestPending = true;
+                const requestVersion = foregroundVersion;
+
+                navigator.geolocation.getCurrentPosition(async position => {
+                    try {
+                        if (!canShare() || requestVersion !== foregroundVersion || !navigator.onLine) return;
+                        const { latitude, longitude, accuracy } = position.coords;
+                        await setDoc(locationRef, { latitude, longitude, accuracy, updatedAt: serverTimestamp() });
+                        if (canShare() && requestVersion === foregroundVersion) {
+                            liveSharingStatus.textContent = 'Live location sharing is on.';
+                        }
+                    } catch (error) {
+                        if (liveSharingSession !== session) return;
+                        console.error('Could not share live location:', error);
+                        if (error.code === 'permission-denied') {
+                            stopLiveLocationSharing('Live sharing is unavailable. Ask your administrator to check Firebase permissions.');
+                        } else if (canShare()) {
+                            liveSharingStatus.textContent = 'Could not send location. Trying again shortly.';
+                        }
+                    } finally {
+                        requestPending = false;
+                    }
+                }, error => {
+                    requestPending = false;
+                    if (!canShare() || requestVersion !== foregroundVersion) return;
+                    if (error.code === 1) {
+                        stopLiveLocationSharing('Location permission is off. Allow it in your browser, then try again.');
+                    } else {
+                        liveSharingStatus.textContent = 'Waiting for a GPS signal…';
+                    }
+                }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
+            }
+
+            function onVisibilityChange() {
+                if (document.hidden) {
+                    foregroundVersion++;
+                    liveSharingStatus.textContent = 'Sharing paused while the app is hidden.';
+                } else {
+                    liveSharingStatus.textContent = 'Getting your location…';
+                    requestLocation();
+                }
+            }
+
+            const interval = window.setInterval(requestLocation, liveLocationIntervalMs);
+            document.addEventListener('visibilitychange', onVisibilityChange);
+            window.addEventListener('online', requestLocation);
+            liveSharingSession = session;
+            liveSharingButton.textContent = 'Stop Live Sharing';
+            liveSharingStatus.textContent = 'Getting your location…';
+            requestLocation();
+        }
+
+        liveSharingButton.addEventListener('click', () => {
+            if (liveSharingSession) {
+                stopLiveLocationSharing();
+                return;
+            }
+            const user = auth.currentUser;
+            if (!user?.email || currentUserRole !== 'collector') return;
+            if (!navigator.geolocation) {
+                liveSharingStatus.textContent = 'Open the HTTPS app to share your location.';
+                return;
+            }
+            startLiveLocationSharing(user);
+        });
+
+        function stopWatchingLiveLocation() {
+            stopLiveLocationListener?.();
+            stopLiveLocationListener = null;
+        }
+
+        function watchSelectedCollectorLocation() {
+            stopWatchingLiveLocation();
+            liveGpsDetails.textContent = '';
+            liveGpsMap.style.display = 'none';
+            liveGpsMap.removeAttribute('href');
+            const email = collectorSelectGps.value;
+            if (!email || currentUserRole !== 'admin') {
+                liveGpsStatus.textContent = 'Select a collector to view their live location.';
+                return;
+            }
+
+            liveGpsStatus.textContent = 'Checking live location…';
+            let receivedLocation = false;
+            let location = null;
+            let fromCache = false;
+            function renderLocation() {
+                if (!receivedLocation) return;
+                if (!location?.updatedAt) {
+                    liveGpsStatus.textContent = 'No live location has been shared.';
+                    return;
+                }
+                const fresh = !fromCache && Date.now() - location.updatedAt.toMillis() < liveLocationExpiryMs;
+                liveGpsStatus.textContent = fresh ? 'Live location' : 'Last shared location';
+                liveGpsDetails.textContent = `Updated ${formatTimestamp(location.updatedAt)} · Accuracy about ${Math.round(location.accuracy)} m`;
+                const mapUrl = new URL('https://www.google.com/maps/search/');
+                mapUrl.searchParams.set('api', '1');
+                mapUrl.searchParams.set('query', `${location.latitude},${location.longitude}`);
+                liveGpsMap.href = mapUrl.href;
+                liveGpsMap.style.display = '';
+            }
+
+            const interval = window.setInterval(renderLocation, 1000);
+            const unsubscribe = onSnapshot(doc(db, 'live-locations', email), { includeMetadataChanges: true },
+                snapshot => {
+                    receivedLocation = true;
+                    location = snapshot.data();
+                    fromCache = snapshot.metadata.fromCache;
+                    renderLocation();
+                },
+                error => {
+                    window.clearInterval(interval);
+                    console.error('Could not read live location:', error);
+                    liveGpsStatus.textContent = 'Live location is unavailable. Check Firebase permissions.';
+                    liveGpsDetails.textContent = '';
+                    liveGpsMap.style.display = 'none';
+                }
+            );
+            stopLiveLocationListener = () => {
+                unsubscribe();
+                window.clearInterval(interval);
+            };
+        }
+
+        function showSelectedCollectorLocations() {
+            watchSelectedCollectorLocation();
+            renderGpsLogs();
+        }
+
+        collectorSelectGps.addEventListener('change', showSelectedCollectorLocations);
 
         // Initial app setup
         // The `onAuthStateChanged` listener handles the initial state
     </script>
     <script>
-        // Enables the browser's native install prompt where supported.
-        let deferredInstallPrompt = null;
-        const installAppButton = document.getElementById('install-app-btn');
-        const isStandaloneApp = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-        if (isStandaloneApp) installAppButton.hidden = true;
-
-        window.addEventListener('beforeinstallprompt', (event) => {
-            event.preventDefault();
-            deferredInstallPrompt = event;
-        });
-
-        installAppButton.addEventListener('click', async () => {
-            if (deferredInstallPrompt) {
-                deferredInstallPrompt.prompt();
-                await deferredInstallPrompt.userChoice;
-                deferredInstallPrompt = null;
-                return;
-            }
-            const isAppleMobile = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
-            alert(isAppleMobile
-                ? 'To install: tap Share, then choose Add to Home Screen.'
-                : 'To install: open your browser menu and choose Install app or Add to Home screen. If that option is missing, refresh the page once and try again.');
-        });
-
-        window.addEventListener('appinstalled', () => {
-            installAppButton.hidden = true;
-            deferredInstallPrompt = null;
-        });
-
         if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./service-worker.js', { scope: './' })
