@@ -433,8 +433,6 @@
                     <!-- Collector's Manual Location Logger (visible to collectors only) -->
                     <div id="collector-gps-manual" class="collector-only p-6 bg-white rounded-xl shadow-lg mt-6">
                         <h2 class="text-2xl font-bold mb-4">Location Sharing</h2>
-                        <p class="mb-3 text-sm text-gray-600">Share your latest location with your administrator while this app is visible. You can stop sharing at any time.</p>
-                        <button id="toggle-live-sharing" type="button" class="rounded-lg bg-primary px-4 py-2 font-semibold text-white">Start Live Sharing</button>
                         <p id="live-sharing-status" role="status" class="mt-2 mb-5 text-sm text-gray-600">Live sharing is off.</p>
                         <h3 class="mb-2 font-semibold">Log My Location</h3>
                         <p class="text-gray-600 mb-4">Use this button to manually log your current GPS location for admin tracking.</p>
@@ -446,6 +444,15 @@
             
         </main>
     </div>
+
+    <dialog id="live-location-consent" aria-labelledby="live-location-consent-title" aria-describedby="live-location-consent-description" class="w-11/12 max-w-md rounded-xl p-6 shadow-xl backdrop:bg-gray-900/75">
+        <h2 id="live-location-consent-title" class="mb-2 text-lg font-bold">Share live location?</h2>
+        <p id="live-location-consent-description" class="mb-5 text-sm text-gray-700">Your administrator can see your latest location while this app is visible. Sharing pauses when you switch away and ends when you close the app or log out.</p>
+        <form method="dialog" class="flex justify-end gap-2">
+            <button value="decline" autofocus class="rounded-lg bg-gray-200 px-4 py-2">Not Now</button>
+            <button value="allow" class="rounded-lg bg-primary px-4 py-2 font-semibold text-white">Allow Location</button>
+        </form>
+    </dialog>
 
     <!-- Firebase SDKs -->
     <script type="module">
@@ -714,6 +721,8 @@
             stopCollectorPresence?.();
             stopCollectorPresence = null;
             stopWatchingUsers?.();
+            liveLocationConsentUser = null;
+            if (liveLocationConsentDialog.open) liveLocationConsentDialog.close();
             stopLiveLocationSharing();
             stopWatchingLiveLocation();
 
@@ -737,6 +746,7 @@
 
                     if (currentUserRole === 'collector') {
                         stopCollectorPresence = startCollectorPresence(user, userDoc.ref);
+                        requestLiveLocationConsent(user);
                     }
                     fetchCollectors();
                     fetchCustomers();
@@ -2020,7 +2030,7 @@
             }
         }
         
-        const liveSharingButton = document.getElementById('toggle-live-sharing');
+        const liveLocationConsentDialog = document.getElementById('live-location-consent');
         const liveSharingStatus = document.getElementById('live-sharing-status');
         const liveGpsStatus = document.getElementById('live-gps-status');
         const liveGpsDetails = document.getElementById('live-gps-details');
@@ -2028,12 +2038,12 @@
         const liveLocationIntervalMs = 15000;
         const liveLocationExpiryMs = 45000;
         let liveSharingSession = null;
+        let liveLocationConsentUser = null;
         let stopLiveLocationListener = null;
 
         function stopLiveLocationSharing(message = 'Live sharing is off.') {
             liveSharingSession?.stop();
             liveSharingSession = null;
-            liveSharingButton.textContent = 'Start Live Sharing';
             liveSharingStatus.textContent = message;
         }
 
@@ -2086,7 +2096,7 @@
                     requestPending = false;
                     if (!canShare() || requestVersion !== foregroundVersion) return;
                     if (error.code === 1) {
-                        stopLiveLocationSharing('Location permission is off. Allow it in your browser, then try again.');
+                        stopLiveLocationSharing('Location permission is off. Allow it in your browser, then sign in again.');
                     } else {
                         liveSharingStatus.textContent = 'Waiting for a GPS signal…';
                     }
@@ -2107,23 +2117,37 @@
             document.addEventListener('visibilitychange', onVisibilityChange);
             window.addEventListener('online', requestLocation);
             liveSharingSession = session;
-            liveSharingButton.textContent = 'Stop Live Sharing';
             liveSharingStatus.textContent = 'Getting your location…';
             requestLocation();
         }
 
-        liveSharingButton.addEventListener('click', () => {
-            if (liveSharingSession) {
-                stopLiveLocationSharing();
-                return;
-            }
-            const user = auth.currentUser;
-            if (!user?.email || currentUserRole !== 'collector') return;
-            if (!navigator.geolocation) {
+        function requestLiveLocationConsent(user) {
+            if (!user.email || liveLocationConsentDialog.open) return;
+            if (!navigator.geolocation || !window.isSecureContext) {
                 liveSharingStatus.textContent = 'Open the HTTPS app to share your location.';
                 return;
             }
-            startLiveLocationSharing(user);
+            liveLocationConsentUser = user;
+            liveLocationConsentDialog.returnValue = '';
+            liveLocationConsentDialog.showModal();
+        }
+
+        liveLocationConsentDialog.addEventListener('submit', event => {
+            const user = liveLocationConsentUser;
+            liveLocationConsentUser = null;
+            if (event.submitter?.value === 'allow' && user && auth.currentUser === user && currentUserRole === 'collector') {
+                startLiveLocationSharing(user);
+            }
+        });
+        liveLocationConsentDialog.addEventListener('cancel', () => {
+            liveLocationConsentUser = null;
+        });
+
+        window.addEventListener('pagehide', () => stopLiveLocationSharing());
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && auth.currentUser && currentUserRole === 'collector') {
+                requestLiveLocationConsent(auth.currentUser);
+            }
         });
 
         function stopWatchingLiveLocation() {
