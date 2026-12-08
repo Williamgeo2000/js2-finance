@@ -87,6 +87,7 @@
     <div id="custom-modal" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
         <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-1/3">
             <h3 id="modal-title" class="text-lg font-bold mb-4"></h3>
+            <div id="modal-customer-photo" class="mb-4 hidden"></div>
             <p id="modal-message" class="text-gray-700 mb-6"></p>
             <div id="modal-actions" class="flex justify-end space-x-2">
                 <button id="modal-cancel" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors">Cancel</button>
@@ -157,6 +158,8 @@
                     <nav class="flex-1 flex flex-col space-y-2" aria-label="Main navigation">
                         <button id="nav-dashboard" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Dashboard</button>
                         <button id="nav-customers" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Customers</button>
+                        <button id="nav-areawise" type="button" class="nav-btn rounded-lg px-4 py-2 text-left text-gray-600 hover:bg-gray-200">Areawise</button>
+                        <button id="nav-pending-customers" class="nav-btn rounded-lg px-4 py-2 text-left text-gray-600 hover:bg-gray-200">Pending Customers</button>
                         <button id="nav-calendar" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Calendar</button>
                         <button id="nav-quotation" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Quotation</button>
                         <button id="nav-users" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors admin-only">User Management</button>
@@ -262,10 +265,39 @@
                         </div>
                     </div>
                     
+                    <section id="view-areawise" class="view-content hidden rounded-xl bg-white p-4 shadow-lg sm:p-6">
+                        <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+                            <h2 class="text-2xl font-bold">Areawise Customers</h2>
+                            <div class="w-full sm:w-64">
+                                <label for="customer-area-filter" class="mb-1 block text-sm font-medium text-gray-700">Area</label>
+                                <select id="customer-area-filter" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                                    <option value="">Select an area</option>
+                                </select>
+                            </div>
+                        </div>
+                        <p id="customer-area-status" role="status" class="mb-3 text-sm text-gray-600"></p>
+                        <div id="customer-area-groups" class="space-y-4"></div>
+                    </section>
+
+                    <section id="view-pending-customers" class="view-content hidden rounded-xl bg-white p-6 shadow-lg">
+                        <h2 class="text-2xl font-bold">Pending Customers</h2>
+                        <p id="pending-customer-help" class="mt-1 text-sm text-gray-600"></p>
+                        <label for="pending-status-filter" class="mt-3 block text-sm font-medium text-gray-700">Status</label>
+                        <select id="pending-status-filter" class="mt-1 rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                            <option value="">All statuses</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Approved">Approved</option>
+                            <option value="Rejected">Rejected</option>
+                        </select>
+                        <p id="pending-customer-status" role="status" class="mt-3 text-sm text-gray-600"></p>
+                        <ul id="pending-customer-list" class="mt-4 space-y-3"></ul>
+                    </section>
+
                     <!-- Add/Edit Customer Modal -->
                     <div id="customer-modal-view" class="fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center z-50 hidden">
                         <div class="bg-white rounded-lg shadow-xl p-6 w-11/12 md:w-2/3 max-h-[90vh] overflow-y-auto">
                             <h3 id="customer-modal-title" class="text-xl font-bold mb-4">Add New Customer</h3>
+                            <div id="edit-customer-photo" class="mb-4 hidden"></div>
                             <form id="customer-form">
                                 <input type="hidden" id="customer-id">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -330,6 +362,17 @@
                                         <input type="tel" id="security-mobile" pattern="\d{10}" title="Mobile number must be 10 digits" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                                     </div>
                                 </div>
+                                <fieldset id="customer-photo-field" class="mt-5 rounded-lg border border-gray-200 p-4">
+                                    <legend class="px-1 text-sm font-semibold">Customer Photo (required)</legend>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" id="take-customer-photo" class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">Take Photo</button>
+                                        <button type="button" id="choose-customer-photo" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-800">Choose File</button>
+                                    </div>
+                                    <input type="file" id="customer-camera-input" accept="image/*" capture="environment" hidden>
+                                    <input type="file" id="customer-file-input" accept="image/*" hidden>
+                                    <p id="customer-photo-status" role="status" class="mt-2 text-sm text-gray-600"></p>
+                                    <img id="customer-photo-preview" alt="Selected customer photo" class="mt-3 hidden h-28 w-28 rounded-lg border border-gray-200 object-cover">
+                                </fieldset>
                                 <div class="mt-6 flex justify-end space-x-2">
                                     <button type="button" id="close-customer-modal-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors">Cancel</button>
                                     <button type="submit" class="px-4 py-2 bg-primary text-white rounded-lg font-semibold hover:bg-primary-dark transition-colors">Save Customer</button>
@@ -359,7 +402,10 @@
                                 <h3 id="ledger-modal-title" class="text-xl font-bold">Customer Ledger</h3>
                                 <button id="close-ledger-modal-btn" class="text-gray-500 hover:text-gray-700 transition-colors text-2xl">&times;</button>
                             </div>
-                            <div id="customer-details" class="bg-gray-50 p-4 rounded-lg mb-4"></div>
+                            <div class="mb-4 flex flex-wrap items-center gap-4 rounded-lg bg-gray-50 p-4">
+                                <div id="ledger-customer-photo" class="shrink-0"></div>
+                                <div id="customer-details" class="min-w-0"></div>
+                            </div>
                             <div id="ledger-timeline" class="mb-4 space-y-4">
                                 <!-- Ledger entries will be inserted here -->
                             </div>
@@ -493,6 +539,22 @@
         </main>
     </div>
 
+    <dialog id="pending-customer-dialog" aria-labelledby="pending-customer-title" class="max-h-[90vh] w-11/12 max-w-2xl overflow-y-auto rounded-xl p-6 shadow-xl backdrop:bg-gray-900/75">
+        <div class="mb-4 flex items-start justify-between gap-3">
+            <h2 id="pending-customer-title" class="text-xl font-bold">Customer Submission</h2>
+            <form method="dialog">
+                <button aria-label="Close customer details" class="rounded px-2 text-xl text-gray-600">&times;</button>
+            </form>
+        </div>
+        <div id="pending-customer-photo" class="mb-4"></div>
+        <dl id="pending-customer-details" class="grid gap-4 sm:grid-cols-2"></dl>
+        <p id="pending-review-status" role="status" class="mt-4 text-sm text-gray-700"></p>
+        <div id="pending-review-actions" class="mt-4 flex flex-wrap justify-end gap-2">
+            <button id="reject-pending-customer" type="button" class="rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Reject</button>
+            <button id="approve-pending-customer" type="button" class="rounded-lg bg-primary px-4 py-2 font-semibold text-white hover:bg-primary-dark disabled:opacity-50">Approve</button>
+        </div>
+    </dialog>
+
     <dialog id="live-location-consent" aria-labelledby="live-location-consent-title" aria-describedby="live-location-consent-description" class="w-11/12 max-w-md rounded-xl p-6 shadow-xl backdrop:bg-gray-900/75">
         <h2 id="live-location-consent-title" class="mb-2 text-lg font-bold">Share live location?</h2>
         <p id="live-location-consent-description" class="mb-5 text-sm text-gray-700">Your administrator can see your latest location while this app is visible. Sharing pauses when you switch away and ends when you close the app or log out.</p>
@@ -569,6 +631,8 @@
         const views = {
             dashboard: document.getElementById('view-dashboard'),
             customers: document.getElementById('view-customers'),
+            areawise: document.getElementById('view-areawise'),
+            'pending-customers': document.getElementById('view-pending-customers'),
             calendar: document.getElementById('view-calendar'),
             quotation: document.getElementById('view-quotation'),
             users: document.getElementById('view-users'),
@@ -643,6 +707,8 @@
         const customersTableBody = document.getElementById('customers-table-body');
         const addCustomerBtn = document.getElementById('add-customer-btn');
         let allCustomers = [];
+        let customersLoaded = false;
+        let customerSummaryReturnView = 'customers';
         let allCollectors = [];
         let allUsers = [];
         const presenceBadges = new Map();
@@ -676,10 +742,13 @@
          * @param {boolean} isConfirmation If true, shows a "Confirm" button.
          * @returns {Promise<boolean>} Resolves with true if confirmed, false if cancelled.
          */
-        function showCustomModal(title, message, isConfirmation = false) {
+        function showCustomModal(title, message, isConfirmation = false, customer = null) {
             return new Promise(resolve => {
                 modalTitle.textContent = title;
                 modalMessage.textContent = message;
+                const photo = document.getElementById('modal-customer-photo');
+                showCustomerPhoto(photo, customer?.photoData, { compact: true, showMissing: Boolean(customer) });
+                photo.classList.toggle('hidden', !customer);
                 customModal.classList.remove('hidden');
 
                 if (isConfirmation) {
@@ -777,6 +846,7 @@
             stopCollectorPresence?.();
             stopCollectorPresence = null;
             stopWatchingUsers?.();
+            stopPendingCustomerWatch();
             liveLocationConsentUser = null;
             if (liveLocationConsentDialog.open) liveLocationConsentDialog.close();
             stopLiveLocationSharing();
@@ -813,6 +883,10 @@
                 }
             } else {
                 currentUserRole = null;
+                allCustomers = [];
+                customersLoaded = false;
+                customerAreaFilter.value = '';
+                customerAreaGroups.replaceChildren();
                 userInfoSpan.textContent = '';
                 logoutBtn.classList.add('hidden');
                 authSection.classList.remove('hidden');
@@ -924,10 +998,16 @@
             collectorGpsManual.classList.toggle('hidden', viewId !== 'dashboard' || currentUserRole !== 'collector');
 
             if (viewId !== 'users') stopWatchingUsers?.();
+            if (viewId !== 'pending-customers') stopPendingCustomerWatch();
             if (viewId !== 'gps') stopWatchingLiveLocation();
 
             if (viewId === 'customers') {
                 fetchCustomers();
+            } else if (viewId === 'areawise') {
+                renderAreawiseCustomers();
+                if (!unsubscribeCustomers) fetchCustomers();
+            } else if (viewId === 'pending-customers') {
+                watchPendingCustomers();
             } else if (viewId === 'calendar') {
                 renderCalendar(currentCalendarDate);
             } else if (viewId === 'users') {
@@ -948,7 +1028,9 @@
 
         navBtns.forEach(btn => {
             btn.addEventListener('click', () => {
-                showView(btn.id.replace('nav-', ''));
+                const viewId = btn.id.replace('nav-', '');
+                if (viewId === 'areawise') customerAreaFilter.value = '';
+                showView(viewId);
             });
         });
 
@@ -1163,17 +1245,111 @@
             const q = customersColRef;
             
             unsubscribeCustomers = onSnapshot(q, (snapshot) => {
-                allCustomers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                allCustomers = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+                customersLoaded = true;
                 renderCustomers(allCustomers);
+                if (!views.areawise.classList.contains('hidden')) renderAreawiseCustomers();
                 hideLoading();
             }, (error) => {
                 console.error("Error fetching customers:", error);
-                showCustomModal('Error', 'Failed to fetch customer data.');
+                unsubscribeCustomers = null;
+                if (!views.areawise.classList.contains('hidden')) {
+                    customerAreaStatus.textContent = 'Could not load customers. Reopen Areawise to try again.';
+                } else {
+                    showCustomModal('Error', 'Failed to fetch customer data.');
+                }
                 hideLoading();
             });
         }
         
         const accountNumberCollator = new Intl.Collator('en', { numeric: true });
+        const customerAreaFilter = document.getElementById('customer-area-filter');
+        const customerAreaStatus = document.getElementById('customer-area-status');
+        const customerAreaGroups = document.getElementById('customer-area-groups');
+        const areaNameCollator = new Intl.Collator('en-IN', { sensitivity: 'base', numeric: true });
+
+        function renderAreawiseCustomers() {
+            if (!customersLoaded) {
+                customerAreaGroups.replaceChildren();
+                customerAreaFilter.replaceChildren(new Option('Loading areas…', ''));
+                customerAreaFilter.disabled = true;
+                customerAreaStatus.textContent = '';
+                return;
+            }
+
+            const groups = new Map();
+            for (const customer of allCustomers) {
+                const area = String(customer.location ?? '').trim().replace(/\s+/g, ' ');
+                if (!area) continue;
+                const key = area.toLowerCase();
+                if (!groups.has(key)) groups.set(key, { key, area, customers: [] });
+                if (String(customer.status ?? '').trim().toLowerCase() === 'ongoing') {
+                    groups.get(key).customers.push(customer);
+                }
+            }
+
+            const sortedGroups = [...groups.values()].sort((a, b) => areaNameCollator.compare(a.area, b.area));
+            const selectedArea = customerAreaFilter.value;
+            customerAreaFilter.replaceChildren(new Option(sortedGroups.length ? 'Select an area' : 'No areas available', ''));
+            for (const group of sortedGroups) {
+                customerAreaFilter.add(new Option(group.area, `area:${group.key}`));
+            }
+            customerAreaFilter.disabled = sortedGroups.length === 0;
+
+            const selectedGroup = sortedGroups.find(group => selectedArea === `area:${group.key}`);
+            customerAreaGroups.replaceChildren();
+            customerAreaStatus.textContent = '';
+            if (!selectedGroup) return;
+
+            customerAreaFilter.value = selectedArea;
+            const count = selectedGroup.customers.length;
+            if (!count) {
+                customerAreaStatus.textContent = 'No ongoing customers in this area.';
+                return;
+            }
+
+            customerAreaStatus.textContent = `${count} ongoing customer${count === 1 ? '' : 's'}`;
+            customerAreaGroups.appendChild(renderCustomerAreaGroup(selectedGroup));
+        }
+
+        function renderCustomerAreaGroup(group) {
+            const section = document.createElement('section');
+            section.className = 'rounded-xl border border-gray-200';
+            const heading = document.createElement('h3');
+            heading.className = 'break-words rounded-t-xl bg-indigo-50 px-4 py-3 font-semibold text-indigo-900';
+            heading.textContent = `${group.area} · ${group.customers.length}`;
+
+            const list = document.createElement('ul');
+            list.className = 'divide-y divide-gray-100 px-4';
+            const customers = [...group.customers].sort((a, b) =>
+                accountNumberCollator.compare(a.accountNumber ?? '', b.accountNumber ?? '')
+            );
+            for (const customer of customers) {
+                const row = document.createElement('li');
+                row.className = 'flex items-center justify-between gap-3 py-3';
+                const info = document.createElement('div');
+                info.className = 'min-w-0 break-words';
+                const name = document.createElement('p');
+                name.className = 'font-semibold text-gray-900';
+                name.textContent = customer.name || 'Customer';
+                const details = document.createElement('p');
+                details.className = 'text-sm text-gray-600';
+                details.textContent = [customer.accountNumber, customer.status].filter(Boolean).join(' · ');
+                const view = document.createElement('button');
+                view.type = 'button';
+                view.className = 'shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100';
+                view.textContent = 'View';
+                view.setAttribute('aria-label', `View ${customer.name || 'customer'} summary`);
+                view.addEventListener('click', () => showCustomerSummary(customer.id, 'areawise'));
+                info.append(name, details);
+                row.append(info, view);
+                list.appendChild(row);
+            }
+            section.append(heading, list);
+            return section;
+        }
+
+        customerAreaFilter.addEventListener('change', renderAreawiseCustomers);
 
         /**
          * Renders the customer list table.
@@ -1221,10 +1397,14 @@
             });
             document.querySelectorAll('.delete-customer-btn').forEach(btn => {
                 btn.addEventListener('click', async (e) => {
-                    const confirmed = await showCustomModal('Confirm Delete', 'Are you sure you want to delete this customer and all their data?', true);
-                    if (confirmed) {
-                        deleteCustomer(e.target.dataset.id);
-                    }
+                    const customerId = e.currentTarget.dataset.id;
+                    const customer = allCustomers.find(item => item.id === customerId);
+                    if (!customer || currentUserRole !== 'admin') return;
+                    const identifier = [customer.name, customer.accountNumber].filter(Boolean).join(' · ');
+                    const confirmed = await showCustomModal(
+                        'Confirm Delete', `Delete ${identifier} and all their payment records?`, true, customer
+                    );
+                    if (confirmed) deleteCustomer(customerId);
                 });
             });
 
@@ -1258,6 +1438,13 @@
 
             const customerForm = document.getElementById('customer-form');
             customerForm.reset();
+            resetCustomerPhoto(Boolean(customerId));
+            const editPhoto = document.getElementById('edit-customer-photo');
+            editPhoto.replaceChildren();
+            editPhoto.classList.add('hidden');
+            const forApproval = !customerId && currentUserRole === 'collector';
+            const submitButton = customerForm.querySelector('button[type="submit"]');
+            submitButton.textContent = forApproval ? 'Submit for Approval' : 'Save Customer';
             document.getElementById('customer-id').value = '';
 
             if (customerId) {
@@ -1267,6 +1454,8 @@
                     const docSnap = await getDoc(doc(db, 'customers', customerId));
                     if (docSnap.exists()) {
                         const data = docSnap.data();
+                        showCustomerPhoto(editPhoto, data.photoData, { compact: true, showMissing: true });
+                        editPhoto.classList.remove('hidden');
                         document.getElementById('customer-id').value = customerId;
                         document.getElementById('account-number').value = data.accountNumber;
                         document.getElementById('name').value = data.name;
@@ -1285,6 +1474,9 @@
                 } finally {
                     hideLoading();
                 }
+            } else if (forApproval) {
+                document.getElementById('customer-modal-title').textContent = 'Add New Customer';
+                document.getElementById('account-number').placeholder = 'Assigned after approval';
             } else {
                 document.getElementById('customer-modal-title').textContent = 'Add New Customer';
                 showLoading();
@@ -1305,7 +1497,7 @@
 
         addCustomerBtn.addEventListener('click', () => openCustomerModal());
         closeCustomerModalBtn.addEventListener('click', () => customerModalView.classList.add('hidden'));
-        backToCustomersBtn.addEventListener('click', () => showView('customers'));
+        backToCustomersBtn.addEventListener('click', () => showView(customerSummaryReturnView));
 
         function getNextCustomerSequence(customers) {
             let highest = 0;
@@ -1327,7 +1519,7 @@
             return formatAccountNumber(getNextCustomerSequence(snapshot.docs));
         }
 
-        async function addCustomerWithNextAccountNumber(customerData) {
+        async function addCustomerWithNextAccountNumber(customerData, pendingRef = null) {
             const customersRef = collection(db, 'customers');
             const newCustomerRef = doc(customersRef);
             const counterRef = doc(db, 'counters', 'customers');
@@ -1335,11 +1527,31 @@
             return runTransaction(db, async transaction => {
                 // Creates and deletes update this document so allocation retries if the list changes.
                 await transaction.get(counterRef);
+                let record = customerData;
+                if (pendingRef) {
+                    const submission = await transaction.get(pendingRef);
+                    if (submission.data()?.status !== 'Pending') {
+                        throw new Error('This submission has already been reviewed or removed.');
+                    }
+                    record = {
+                        ...newCustomerRecord(submission.data().details),
+                        approvalRequestId: pendingRef.id
+                    };
+                }
                 const snapshot = await getDocsFromServer(customersRef);
                 const sequence = getNextCustomerSequence(snapshot.docs);
                 const accountNumber = formatAccountNumber(sequence);
 
-                transaction.set(newCustomerRef, { ...customerData, accountNumber });
+                transaction.set(newCustomerRef, { ...record, accountNumber });
+                if (pendingRef) {
+                    transaction.update(pendingRef, {
+                        status: 'Approved',
+                        reviewedAt: serverTimestamp(),
+                        reviewedBy: auth.currentUser.uid,
+                        accountNumber,
+                        customerId: newCustomerRef.id
+                    });
+                }
                 transaction.set(counterRef, {
                     count: sequence,
                     lastCustomerChangeAt: serverTimestamp()
@@ -1348,80 +1560,382 @@
             });
         }
 
-        /**
-         * Handles saving a new or edited customer.
-         * @param {Event} e The form submit event.
-         */
-        customerForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const customerId = e.target['customer-id'].value;
-            
-            const mobileNumber = e.target.mobile.value;
-            if (!/^\d{10}$/.test(mobileNumber)) {
-                showCustomModal('Invalid Input', 'Mobile Number must be exactly 10 digits.');
-                return;
-            }
-            const securityMobileNumber = e.target['security-mobile'].value;
-            if (securityMobileNumber && !/^\d{10}$/.test(securityMobileNumber)) {
-                showCustomModal('Invalid Input', 'Security Mobile Number must be exactly 10 digits.');
-                return;
-            }
-            
-            if (customerId && currentUserRole !== 'admin') {
-                showCustomModal('Access Denied', 'You do not have permission to edit customers.');
-                return;
-            }
+        function newCustomerRecord(details) {
+            return {
+                ...details,
+                status: 'Ongoing',
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                weeklyCollectionAmount: details.loanAmount * 1.20 / weeklyLoanTerm,
+                balance: details.loanAmount,
+                lastPaymentDate: null
+            };
+        }
 
-            showLoading();
+        const customerPhotoField = document.getElementById('customer-photo-field');
+        const customerPhotoStatus = document.getElementById('customer-photo-status');
+        const customerPhotoPreview = document.getElementById('customer-photo-preview');
+        const customerFormSubmitButton = customerForm.querySelector('button[type="submit"]');
+        let customerPhotoData = '';
+        let customerPhotoLoading = false;
+        let customerPhotoSelection = 0;
 
+        function resetCustomerPhoto(editing) {
+            customerPhotoSelection++;
+            customerPhotoData = '';
+            customerPhotoLoading = false;
+            customerFormSubmitButton.disabled = false;
+            customerPhotoField.classList.toggle('hidden', editing);
+            customerPhotoStatus.textContent = '';
+            customerPhotoPreview.removeAttribute('src');
+            customerPhotoPreview.classList.add('hidden');
+        }
+
+        async function prepareCustomerPhoto(file) {
+            const url = URL.createObjectURL(file);
             try {
-                const accountNumber = e.target['account-number'].value;
-                let weeklyCollectionAmount = 0;
-                
-                if (!customerId) {
-                    const loanAmount = parseFloat(e.target['loan-amount'].value);
-                    const interestRate = 0.20;
-                    const numberOfWeeks = weeklyLoanTerm;
-                    const totalRepayment = loanAmount * (1 + interestRate);
-                    weeklyCollectionAmount = totalRepayment / numberOfWeeks;
+                const image = new Image();
+                await new Promise((resolve, reject) => {
+                    image.onload = resolve;
+                    image.onerror = reject;
+                    image.src = url;
+                });
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d', { alpha: false });
+                for (const maxSide of [720, 540, 400, 300]) {
+                    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+                    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+                    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+                    context.fillStyle = '#fff';
+                    context.fillRect(0, 0, canvas.width, canvas.height);
+                    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    const data = canvas.toDataURL('image/jpeg', 0.76);
+                    if (data.length <= 96000 && data.startsWith('data:image/jpeg;base64,')) return data;
                 }
+                throw new Error('Could not compress the selected photo.');
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
 
-                const customerData = {
-                    accountNumber: accountNumber,
-                    name: e.target.name.value,
-                    location: e.target.location.value,
-                    mobile: mobileNumber,
-                    loanAmount: parseFloat(e.target['loan-amount'].value),
-                    loanPurpose: e.target['loan-purpose'].value,
-                    loanDate: e.target['loan-date'].value,
-                    securityName: e.target['security-name'].value,
-                    securityRelationship: e.target['security-relationship'].value,
-                    securityMobile: securityMobileNumber,
-                    status: 'Ongoing',
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                    weeklyCollectionAmount: weeklyCollectionAmount,
-                    balance: parseFloat(e.target['loan-amount'].value),
-                    lastPaymentDate: null,
-                };
+        for (const [buttonId, inputId] of [
+            ['take-customer-photo', 'customer-camera-input'],
+            ['choose-customer-photo', 'customer-file-input']
+        ]) {
+            const input = document.getElementById(inputId);
+            document.getElementById(buttonId).addEventListener('click', () => input.click());
+            input.addEventListener('change', async () => {
+                const file = input.files[0];
+                input.value = '';
+                if (!file) return;
 
+                const selection = ++customerPhotoSelection;
+                customerPhotoLoading = true;
+                customerPhotoStatus.textContent = 'Preparing photo…';
+                try {
+                    const data = await prepareCustomerPhoto(file);
+                    if (selection !== customerPhotoSelection) return;
+                    customerPhotoData = data;
+                    customerPhotoPreview.src = data;
+                    customerPhotoPreview.classList.remove('hidden');
+                    customerPhotoStatus.textContent = 'Photo ready.';
+                } catch (error) {
+                    if (selection !== customerPhotoSelection) return;
+                    console.error('Could not prepare customer photo:', error);
+                    customerPhotoStatus.textContent = customerPhotoData
+                        ? 'Could not open that image. The previous photo is still selected.'
+                        : 'Could not open that image. Try a JPG or PNG file.';
+                } finally {
+                    if (selection === customerPhotoSelection) customerPhotoLoading = false;
+                }
+            });
+        }
+
+        function showCustomerPhoto(container, data, { compact = false, showMissing = false } = {}) {
+            container.replaceChildren();
+
+            function showEmptyPhoto() {
+                container.replaceChildren();
+                if (!showMissing) return;
+                const message = document.createElement('p');
+                message.className = 'text-sm text-gray-500';
+                message.textContent = 'No photo on file.';
+                container.appendChild(message);
+            }
+
+            if (typeof data !== 'string' || !data.startsWith('data:image/jpeg;base64,')) {
+                showEmptyPhoto();
+                return;
+            }
+            const image = document.createElement('img');
+            image.alt = 'Customer photo';
+            image.className = compact
+                ? 'max-h-28 max-w-full rounded-lg border border-gray-200 object-contain'
+                : 'max-h-72 max-w-full rounded-lg border border-gray-200 object-contain';
+            image.addEventListener('error', () => {
+                if (container.contains(image)) showEmptyPhoto();
+            });
+            container.appendChild(image);
+            image.src = data;
+        }
+
+        customerForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const submitButton = form.querySelector('button[type="submit"]');
+            const user = auth.currentUser;
+            if (!user || submitButton.disabled || !['admin', 'collector'].includes(currentUserRole)) return;
+
+            const customerId = form.elements['customer-id'].value;
+            if (customerId && currentUserRole !== 'admin') return;
+            const input = id => form.elements[id].value;
+            const details = {
+                name: input('name').trim(),
+                location: input('location').trim(),
+                mobile: input('mobile').trim(),
+                loanAmount: Number(input('loan-amount')),
+                loanPurpose: input('loan-purpose'),
+                loanDate: input('loan-date'),
+                securityName: input('security-name').trim(),
+                securityRelationship: input('security-relationship'),
+                securityMobile: input('security-mobile').trim()
+            };
+
+            if (!/^\d{10}$/.test(details.mobile) || (details.securityMobile && !/^\d{10}$/.test(details.securityMobile))) {
+                showCustomModal('Invalid Input', 'Enter a 10 digit number for each mobile number provided.');
+                return;
+            }
+            if (!details.name || !details.location || !Number.isFinite(details.loanAmount) || details.loanAmount <= 0) {
+                showCustomModal('Invalid Input', 'Enter a customer name, location, and positive loan amount.');
+                return;
+            }
+
+            if ([details.name, details.location, details.securityName].some(value => value.length > 250 || /[<>]/.test(value))) {
+                showCustomModal('Invalid Input', 'Use up to 250 characters for names and location, without angle brackets.');
+                return;
+            }
+
+            if (!customerId) {
+                if (customerPhotoLoading || !customerPhotoData) {
+                    customerPhotoStatus.textContent = customerPhotoLoading
+                        ? 'Wait for the photo to finish loading.'
+                        : 'A customer photo is required. Take a photo or choose a file.';
+                    customerPhotoField.scrollIntoView({ block: 'nearest' });
+                    return;
+                }
+                details.photoData = customerPhotoData;
+            }
+
+            submitButton.disabled = true;
+            showLoading();
+            try {
+                let message;
                 if (customerId) {
-                    await updateDoc(doc(db, 'customers', customerId), customerData);
-                    showCustomModal('Success', `Customer ${customerData.accountNumber} updated successfully!`);
-                    customerModalView.classList.add('hidden');
+                    await updateDoc(doc(db, 'customers', customerId), {
+                        ...newCustomerRecord(details),
+                        accountNumber: input('account-number'),
+                        weeklyCollectionAmount: 0
+                    });
+                    message = `Customer ${input('account-number')} updated successfully!`;
+                } else if (currentUserRole === 'collector') {
+                    await addDoc(collection(db, 'pending-customers'), {
+                        details,
+                        status: 'Pending',
+                        submittedBy: user.uid,
+                        submittedByEmail: user.email,
+                        submittedAt: serverTimestamp()
+                    });
+                    showView('pending-customers');
+                    message = 'Customer submitted for admin approval.';
                 } else {
-                    const savedAccountNumber = await addCustomerWithNextAccountNumber(customerData);
-                    showCustomModal('Success', `New customer ${savedAccountNumber} added!`);
-                    customerModalView.classList.add('hidden');
+                    const accountNumber = await addCustomerWithNextAccountNumber(newCustomerRecord(details));
+                    message = `New customer ${accountNumber} added!`;
                 }
+                customerModalView.classList.add('hidden');
+                showCustomModal('Success', message);
             } catch (error) {
-                console.error("Error saving customer:", error);
+                console.error('Error saving customer:', error);
                 showCustomModal('Error', `Failed to save customer: ${error.message}`);
             } finally {
+                submitButton.disabled = false;
                 hideLoading();
             }
         });
-        
+
+        // Pending customer review
+        const pendingCustomerList = document.getElementById('pending-customer-list');
+        const pendingStatusFilter = document.getElementById('pending-status-filter');
+        let pendingCustomerSubmissions = [];
+        let pendingCustomersLoaded = false;
+        const pendingCustomerStatus = document.getElementById('pending-customer-status');
+        const pendingCustomerDialog = document.getElementById('pending-customer-dialog');
+        const pendingCustomerDetails = document.getElementById('pending-customer-details');
+        const pendingReviewActions = document.getElementById('pending-review-actions');
+        const pendingReviewStatus = document.getElementById('pending-review-status');
+        const approvePendingButton = document.getElementById('approve-pending-customer');
+        const rejectPendingButton = document.getElementById('reject-pending-customer');
+        let pendingCustomerUnsubscribe = null;
+        let selectedPendingCustomer = null;
+
+        function stopPendingCustomerWatch() {
+            pendingCustomerUnsubscribe?.();
+            pendingCustomerUnsubscribe = null;
+            pendingCustomerSubmissions = [];
+            pendingCustomersLoaded = false;
+            selectedPendingCustomer = null;
+            if (pendingCustomerDialog.open) pendingCustomerDialog.close();
+        }
+
+        function watchPendingCustomers() {
+            if (pendingCustomerUnsubscribe || !auth.currentUser) return;
+            const user = auth.currentUser;
+            const isAdmin = currentUserRole === 'admin';
+            document.getElementById('pending-customer-help').textContent = isAdmin
+                ? 'Review collector submissions and see past decisions.'
+                : 'Track the approval status of customers you submitted.';
+            pendingCustomerStatus.textContent = 'Loading submissions…';
+            pendingCustomerList.replaceChildren();
+
+            const requests = collection(db, 'pending-customers');
+            const scopedRequests = isAdmin
+                ? requests
+                : query(requests, where('submittedBy', '==', user.uid));
+
+            pendingCustomerUnsubscribe = onSnapshot(scopedRequests, snapshot => {
+                if (auth.currentUser !== user) return;
+                pendingCustomerSubmissions = snapshot.docs
+                    .map(entry => ({ ...entry.data(), id: entry.id }))
+                    .sort((a, b) => Number(b.status === 'Pending') - Number(a.status === 'Pending')
+                        || (b.submittedAt?.toMillis() ?? 0) - (a.submittedAt?.toMillis() ?? 0));
+                pendingCustomersLoaded = true;
+                renderPendingCustomers();
+                const updated = pendingCustomerSubmissions.find(item => item.id === selectedPendingCustomer?.id);
+                if (pendingCustomerDialog.open && updated && !approvePendingButton.disabled) {
+                    populatePendingCustomerDetails(updated);
+                }
+            }, error => {
+                console.error('Could not load pending customers:', error);
+                pendingCustomerStatus.textContent = 'Could not load submissions. Check that the updated Firestore rules are published.';
+            });
+        }
+
+        function renderPendingCustomers() {
+            if (!pendingCustomersLoaded) return;
+            const status = pendingStatusFilter.value;
+            const submissions = pendingCustomerSubmissions.filter(item => !status || item.status === status);
+            pendingCustomerList.replaceChildren(...submissions.map(renderPendingCustomerRow));
+            pendingCustomerStatus.textContent = submissions.length ? ''
+                : status ? `No ${status.toLowerCase()} submissions.` : 'No customer submissions yet.';
+        }
+
+        pendingStatusFilter.addEventListener('change', renderPendingCustomers);
+
+        function renderPendingCustomerRow(submission) {
+            const row = document.createElement('li');
+            row.className = 'flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 p-4';
+            const info = document.createElement('div');
+            info.className = 'min-w-0';
+            const name = document.createElement('p');
+            name.className = 'break-words font-semibold';
+            name.textContent = submission.details.name;
+            const summary = document.createElement('p');
+            summary.className = 'break-words text-sm text-gray-600';
+            summary.textContent = [submission.status, submission.accountNumber, submission.submittedByEmail].filter(Boolean).join(' · ');
+            const view = document.createElement('button');
+            view.type = 'button';
+            view.className = 'rounded-lg bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100';
+            view.textContent = 'View';
+            view.addEventListener('click', () => openPendingCustomerDetails(submission));
+            info.append(name, summary);
+            row.append(info, view);
+            return row;
+        }
+
+        function openPendingCustomerDetails(submission) {
+            populatePendingCustomerDetails(submission);
+            pendingCustomerDialog.showModal();
+        }
+
+        function populatePendingCustomerDetails(submission) {
+            const details = submission.details;
+            showCustomerPhoto(document.getElementById('pending-customer-photo'), details.photoData);
+            const optionLabel = (selectId, value) =>
+                [...document.getElementById(selectId).options].find(option => option.value === value && value)?.text ?? value;
+            const fields = [
+                ['Customer name', details.name], ['Location', details.location],
+                ['Mobile number', details.mobile], ['Loan amount', collectorCurrency.format(details.loanAmount)],
+                ['Purpose of loan', optionLabel('loan-purpose', details.loanPurpose)], ['Loan date', details.loanDate],
+                ['Security name', details.securityName], ['Security relationship', optionLabel('security-relationship', details.securityRelationship)],
+                ['Security mobile number', details.securityMobile], ['Submitted by', submission.submittedByEmail],
+                ['Submitted on', formatTimestamp(submission.submittedAt)],
+                ['Status', submission.status], ['Account number', submission.accountNumber || 'Assigned after approval']
+            ];
+
+            pendingCustomerDetails.replaceChildren();
+            for (const [label, value] of fields) {
+                const item = document.createElement('div');
+                item.className = 'min-w-0 break-words';
+                const term = document.createElement('dt');
+                term.className = 'text-sm text-gray-600';
+                term.textContent = label;
+                const description = document.createElement('dd');
+                description.className = 'font-medium';
+                description.textContent = value || '—';
+                item.append(term, description);
+                pendingCustomerDetails.appendChild(item);
+            }
+
+            selectedPendingCustomer = submission;
+            pendingReviewStatus.textContent = '';
+            pendingReviewActions.classList.toggle('hidden', currentUserRole !== 'admin' || submission.status !== 'Pending');
+        }
+
+        async function reviewPendingCustomer(approve) {
+            const submission = selectedPendingCustomer;
+            const admin = auth.currentUser;
+            if (!submission || currentUserRole !== 'admin' || !admin || approvePendingButton.disabled) return;
+            if (!approve && !window.confirm('Reject this customer submission?')) return;
+
+            approvePendingButton.disabled = true;
+            rejectPendingButton.disabled = true;
+            pendingReviewStatus.textContent = approve ? 'Approving…' : 'Rejecting…';
+
+            try {
+                const pendingRef = doc(db, 'pending-customers', submission.id);
+                let message = 'Customer submission rejected.';
+                if (approve) {
+                    const accountNumber = await addCustomerWithNextAccountNumber(null, pendingRef);
+                    message = `Customer approved and added as ${accountNumber}.`;
+                } else {
+                    await runTransaction(db, async transaction => {
+                        const snapshot = await transaction.get(pendingRef);
+                        if (snapshot.data()?.status !== 'Pending') {
+                            throw new Error('This submission has already been reviewed or removed.');
+                        }
+                        transaction.update(pendingRef, {
+                            status: 'Rejected',
+                            reviewedAt: serverTimestamp(),
+                            reviewedBy: admin.uid
+                        });
+                    });
+                }
+                if (auth.currentUser !== admin) return;
+                if (selectedPendingCustomer === submission && pendingCustomerDialog.open) pendingCustomerDialog.close();
+                showCustomModal('Success', message);
+            } catch (error) {
+                console.error('Could not review customer submission:', error);
+                if (auth.currentUser === admin && selectedPendingCustomer === submission) {
+                    pendingReviewStatus.textContent = `Could not complete the review. ${error.message}`;
+                }
+            } finally {
+                approvePendingButton.disabled = false;
+                rejectPendingButton.disabled = false;
+            }
+        }
+
+        approvePendingButton.addEventListener('click', () => reviewPendingCustomer(true));
+        rejectPendingButton.addEventListener('click', () => reviewPendingCustomer(false));
+
         /**
          * Deletes a customer and all their associated payments.
          * @param {string} customerId The ID of the customer to delete.
@@ -1454,7 +1968,7 @@
          * Shows the customer summary page.
          * @param {string} customerId The ID of the customer to summarize.
          */
-        async function showCustomerSummary(customerId) {
+        async function showCustomerSummary(customerId, returnView = 'customers') {
             currentCustomerId = customerId; // Store for PDF generation
             showLoading();
             try {
@@ -1506,6 +2020,12 @@
                         </div>
                     </div>
                 `;
+                const photo = document.createElement('div');
+                showCustomerPhoto(photo, customer.photoData, { showMissing: true });
+                photo.className = 'mb-4';
+                summaryContent.prepend(photo);
+                customerSummaryReturnView = returnView;
+                backToCustomersBtn.textContent = returnView === 'areawise' ? 'Back to Areawise' : 'Back to Customers';
                 showView('customer-summary');
             } catch (error) {
                 console.error("Error fetching customer summary:", error);
@@ -1596,12 +2116,16 @@
         async function openLedgerModal(customerId) {
             currentCustomerId = customerId;
             receiptPdfStatus.textContent = '';
+            document.getElementById('ledger-customer-photo').replaceChildren();
             showLoading();
             try {
                 const customerDoc = await getDoc(doc(db, 'customers', customerId));
                 if (customerDoc.exists()) {
                     const data = customerDoc.data();
                     document.getElementById('ledger-modal-title').textContent = `${data.name}'s Ledger`;
+                    showCustomerPhoto(document.getElementById('ledger-customer-photo'), data.photoData, {
+                        compact: true, showMissing: true
+                    });
                     document.getElementById('customer-details').innerHTML = `
                         <p><strong>Account:</strong> ${data.accountNumber}</p>
                         <p><strong>Loan Amount:</strong> Rs. ${data.loanAmount.toFixed(2)}</p>
