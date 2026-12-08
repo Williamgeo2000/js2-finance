@@ -259,6 +259,7 @@
                         <button id="nav-dashboard" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Dashboard</button>
                         <button id="nav-customers" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Customers</button>
                         <button id="nav-areawise" type="button" class="nav-btn rounded-lg px-4 py-2 text-left text-gray-600 hover:bg-gray-200">Areawise</button>
+                        <button id="nav-closed-accounts" type="button" class="nav-btn rounded-lg px-4 py-2 text-left text-gray-600 hover:bg-gray-200">Closed Accounts</button>
                         <button id="nav-pending-customers" class="nav-btn rounded-lg px-4 py-2 text-left text-gray-600 hover:bg-gray-200">Pending Customers</button>
                         <button id="nav-calendar" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Calendar</button>
                         <button id="nav-quotation" class="nav-btn px-4 py-2 rounded-lg text-left text-gray-600 hover:bg-gray-200 transition-colors">Quotation</button>
@@ -383,6 +384,12 @@
                         </div>
                         <p id="customer-area-status" role="status" class="mb-3 text-sm text-gray-600"></p>
                         <div id="customer-area-groups" class="space-y-4"></div>
+                    </section>
+
+                    <section id="view-closed-accounts" class="view-content hidden rounded-xl bg-white p-4 shadow-lg sm:p-6">
+                        <h2 class="text-2xl font-bold">Closed Accounts</h2>
+                        <p id="closed-accounts-status" role="status" class="mb-4 mt-2 text-sm text-gray-600"></p>
+                        <div id="closed-accounts-list" class="space-y-4"></div>
                     </section>
 
                     <section id="view-pending-customers" class="view-content hidden rounded-xl bg-white p-6 shadow-lg">
@@ -759,6 +766,7 @@
             dashboard: document.getElementById('view-dashboard'),
             customers: document.getElementById('view-customers'),
             areawise: document.getElementById('view-areawise'),
+            'closed-accounts': document.getElementById('view-closed-accounts'),
             'pending-customers': document.getElementById('view-pending-customers'),
             calendar: document.getElementById('view-calendar'),
             quotation: document.getElementById('view-quotation'),
@@ -1017,6 +1025,7 @@
                 customersLoaded = false;
                 customerAreaFilter.value = '';
                 customerAreaGroups.replaceChildren();
+                closedAccountsList.replaceChildren();
                 userInfoSpan.textContent = '';
                 logoutBtn.classList.add('hidden');
                 authSection.classList.remove('hidden');
@@ -1102,7 +1111,7 @@
         });
 
         const sectionBackActions = document.getElementById('section-back-actions');
-        const dashboardBackViews = new Set(['customers', 'areawise', 'pending-customers', 'calendar', 'quotation']);
+        const dashboardBackViews = new Set(['customers', 'areawise', 'closed-accounts', 'pending-customers', 'calendar', 'quotation']);
 
         document.getElementById('back-to-dashboard-btn').addEventListener('click', () => showView('dashboard'));
 
@@ -1141,6 +1150,9 @@
                 fetchCustomers();
             } else if (viewId === 'areawise') {
                 renderAreawiseCustomers();
+                if (!unsubscribeCustomers) fetchCustomers();
+            } else if (viewId === 'closed-accounts') {
+                renderClosedAccounts();
                 if (!unsubscribeCustomers) fetchCustomers();
             } else if (viewId === 'pending-customers') {
                 watchPendingCustomers();
@@ -1383,14 +1395,17 @@
             unsubscribeCustomers = onSnapshot(q, (snapshot) => {
                 allCustomers = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
                 customersLoaded = true;
-                renderCustomers(allCustomers);
                 if (!views.areawise.classList.contains('hidden')) renderAreawiseCustomers();
+                if (!views['closed-accounts'].classList.contains('hidden')) renderClosedAccounts();
+                renderCustomers(allCustomers);
                 hideLoading();
             }, (error) => {
                 console.error("Error fetching customers:", error);
                 unsubscribeCustomers = null;
                 if (!views.areawise.classList.contains('hidden')) {
                     customerAreaStatus.textContent = 'Could not load customers. Reopen Areawise to try again.';
+                } else if (!views['closed-accounts'].classList.contains('hidden')) {
+                    closedAccountsStatus.textContent = 'Could not load accounts. Reopen Closed Accounts to try again.';
                 } else {
                     showCustomModal('Error', 'Failed to fetch customer data.');
                 }
@@ -1402,6 +1417,8 @@
         const customerAreaFilter = document.getElementById('customer-area-filter');
         const customerAreaStatus = document.getElementById('customer-area-status');
         const customerAreaGroups = document.getElementById('customer-area-groups');
+        const closedAccountsStatus = document.getElementById('closed-accounts-status');
+        const closedAccountsList = document.getElementById('closed-accounts-list');
         const areaNameCollator = new Intl.Collator('en-IN', { sensitivity: 'base', numeric: true });
 
         function renderAreawiseCustomers() {
@@ -1445,19 +1462,44 @@
             }
 
             customerAreaStatus.textContent = `${count} ongoing customer${count === 1 ? '' : 's'}`;
-            customerAreaGroups.appendChild(renderCustomerAreaGroup(selectedGroup));
+            customerAreaGroups.appendChild(renderCustomerGroup(selectedGroup.area, selectedGroup.customers, 'areawise'));
         }
 
-        function renderCustomerAreaGroup(group) {
+        function renderClosedAccounts() {
+            closedAccountsList.replaceChildren();
+            if (!customersLoaded) {
+                closedAccountsStatus.textContent = 'Loading accounts…';
+                return;
+            }
+
+            const statusGroups = new Map([['paid', []], ['closed', []]]);
+            for (const customer of allCustomers) {
+                const status = String(customer.status ?? '').trim().toLowerCase();
+                statusGroups.get(status)?.push(customer);
+            }
+
+            const count = statusGroups.get('paid').length + statusGroups.get('closed').length;
+            closedAccountsStatus.textContent = count
+                ? `${count} paid or closed account${count === 1 ? '' : 's'}`
+                : 'No paid or closed accounts yet.';
+
+            for (const [status, customers] of statusGroups) {
+                if (!customers.length) continue;
+                const title = status === 'paid' ? 'Paid in Full' : 'Closed';
+                closedAccountsList.appendChild(renderCustomerGroup(title, customers, 'closed-accounts'));
+            }
+        }
+
+        function renderCustomerGroup(title, records, returnView) {
             const section = document.createElement('section');
             section.className = 'rounded-xl border border-gray-200';
             const heading = document.createElement('h3');
             heading.className = 'break-words rounded-t-xl bg-indigo-50 px-4 py-3 font-semibold text-indigo-900';
-            heading.textContent = `${group.area} · ${group.customers.length}`;
+            heading.textContent = `${title} · ${records.length}`;
 
             const list = document.createElement('ul');
             list.className = 'divide-y divide-gray-100 px-4';
-            const customers = [...group.customers].sort((a, b) =>
+            const customers = [...records].sort((a, b) =>
                 accountNumberCollator.compare(a.accountNumber ?? '', b.accountNumber ?? '')
             );
             for (const customer of customers) {
@@ -1476,7 +1518,7 @@
                 view.className = 'shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100';
                 view.textContent = 'View';
                 view.setAttribute('aria-label', `View ${customer.name || 'customer'} summary`);
-                view.addEventListener('click', () => showCustomerSummary(customer.id, 'areawise'));
+                view.addEventListener('click', () => showCustomerSummary(customer.id, returnView));
                 info.append(name, details);
                 row.append(info, view);
                 list.appendChild(row);
@@ -2340,7 +2382,12 @@
                 photo.className = 'mb-4';
                 summaryContent.prepend(photo);
                 customerSummaryReturnView = returnView;
-                backToCustomersBtn.textContent = returnView === 'areawise' ? 'Back to Areawise' : 'Back to Customers';
+                const returnLabels = {
+                    customers: 'Back to Customers',
+                    areawise: 'Back to Areawise',
+                    'closed-accounts': 'Back to Closed Accounts'
+                };
+                backToCustomersBtn.textContent = returnLabels[returnView];
                 showView('customer-summary');
             } catch (error) {
                 console.error("Error fetching customer summary:", error);
