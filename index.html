@@ -421,7 +421,23 @@
                                     </div>
                                     <div class="col-span-1">
                                         <label for="mobile" class="block text-sm font-medium text-gray-700">Mobile Number</label>
-                                        <input type="tel" id="mobile" required pattern="\d{10}" title="Mobile number must be 10 digits" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                        <div class="mt-1 flex flex-wrap items-center gap-2">
+                                            <input type="tel" id="mobile" required pattern="\d{10}" title="Mobile number must be 10 digits" class="min-w-0 flex-1 rounded-md border-gray-300 p-2 shadow-sm focus:border-primary focus:ring-primary">
+                                            <button type="button" id="send-customer-otp" class="shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100">Send OTP</button>
+                                        </div>
+                                        <p id="customer-otp-status" role="status" class="mt-2 text-sm text-gray-600"></p>
+                                        <div id="customer-otp-panel" class="mt-2 hidden space-y-2">
+                                            <label for="customer-otp-code" class="block text-sm font-medium text-gray-700">Code received by customer</label>
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <input type="text" id="customer-otp-code" inputmode="numeric" maxlength="6" class="w-28 rounded-md border border-gray-300 p-2 tabular-nums" placeholder="6 digits">
+                                                <button type="button" id="verify-customer-otp" class="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white">Verify</button>
+                                            </div>
+                                            <details class="text-sm text-gray-600">
+                                                <summary class="cursor-pointer">Copy SMS text</summary>
+                                                <textarea id="customer-otp-draft" readonly rows="2" aria-label="OTP SMS text" class="mt-2 w-full rounded-md border border-gray-300 p-2"></textarea>
+                                                <button type="button" id="copy-customer-otp" class="mt-1 rounded px-2 py-1 font-semibold text-indigo-800">Copy message</button>
+                                            </details>
+                                        </div>
                                     </div>
                                     <div class="col-span-1">
                                         <label for="loan-amount" class="block text-sm font-medium text-gray-700">Loan Amount</label>
@@ -990,6 +1006,7 @@
                 }
             } else {
                 currentUserRole = null;
+                resetCustomerOtp();
                 allCustomers = [];
                 customersLoaded = false;
                 customerAreaFilter.value = '';
@@ -1551,6 +1568,7 @@
 
             const customerForm = document.getElementById('customer-form');
             customerForm.reset();
+            resetCustomerOtp();
             resetCustomerPhoto(Boolean(customerId));
             const editPhoto = document.getElementById('edit-customer-photo');
             editPhoto.replaceChildren();
@@ -1573,7 +1591,8 @@
                         document.getElementById('account-number').value = data.accountNumber;
                         document.getElementById('name').value = data.name;
                         document.getElementById('location').value = data.location;
-                        document.getElementById('mobile').value = data.mobile;
+                        customerMobileInput.value = data.mobile;
+                        resetCustomerOtp(String(data.mobile ?? '').trim(), Boolean(data.mobileVerifiedAt));
                         document.getElementById('loan-amount').value = data.loanAmount;
                         document.getElementById('loan-purpose').value = data.loanPurpose;
                         document.getElementById('loan-date').value = data.loanDate;
@@ -1609,7 +1628,10 @@
         }
 
         addCustomerBtn.addEventListener('click', () => openCustomerModal());
-        closeCustomerModalBtn.addEventListener('click', () => customerModalView.classList.add('hidden'));
+        closeCustomerModalBtn.addEventListener('click', () => {
+            resetCustomerOtp();
+            customerModalView.classList.add('hidden');
+        });
         backToCustomersBtn.addEventListener('click', () => showView(customerSummaryReturnView));
 
         function getNextCustomerSequence(customers) {
@@ -1792,6 +1814,135 @@
             image.src = data;
         }
 
+        const customerMobileInput = document.getElementById('mobile');
+        const customerOtpPanel = document.getElementById('customer-otp-panel');
+        const customerOtpInput = document.getElementById('customer-otp-code');
+        const customerOtpStatus = document.getElementById('customer-otp-status');
+        const customerOtpDraft = document.getElementById('customer-otp-draft');
+        let customerOtp = null;
+        let verifiedMobile = null;
+        let originalCustomerMobile = '';
+        let originalMobileVerified = false;
+
+        function clearCustomerOtpDraft() {
+            customerOtp = null;
+            customerOtpInput.value = '';
+            customerOtpDraft.value = '';
+            customerOtpPanel.classList.add('hidden');
+        }
+
+        function resetCustomerOtp(originalMobile = '', recordedVerification = false) {
+            clearCustomerOtpDraft();
+            verifiedMobile = null;
+            originalCustomerMobile = originalMobile;
+            originalMobileVerified = recordedVerification;
+            customerOtpStatus.textContent = recordedVerification ? 'Verified by staff via SMS.' : 'Mobile number not verified.';
+        }
+
+        customerMobileInput.addEventListener('input', () => {
+            clearCustomerOtpDraft();
+            verifiedMobile = null;
+            customerOtpStatus.textContent = originalMobileVerified && customerMobileInput.value.trim() === originalCustomerMobile
+                ? 'Verified by staff via SMS.' : 'Mobile number not verified.';
+        });
+
+        function generateCustomerOtp(previousCode) {
+            const sample = new Uint32Array(1);
+            const range = 900000;
+            const limit = Math.floor(4294967296 / range) * range;
+            let code;
+            do {
+                do {
+                    window.crypto.getRandomValues(sample);
+                } while (sample[0] >= limit);
+                code = String(100000 + sample[0] % range);
+            } while (code === previousCode);
+            return code;
+        }
+
+        document.getElementById('send-customer-otp').addEventListener('click', () => {
+            const user = auth.currentUser;
+            if (!user || !['admin', 'collector'].includes(currentUserRole)) return;
+            const mobile = customerMobileInput.value.trim();
+            if (!/^\d{10}$/.test(mobile)) {
+                customerOtpStatus.textContent = 'Enter the customer’s 10 digit mobile number first.';
+                customerMobileInput.focus();
+                return;
+            }
+
+            const code = generateCustomerOtp(customerOtp?.code);
+            customerOtp = { code, mobile, uid: user.uid, expiresAt: Date.now() + 300000, attemptsLeft: 5 };
+            verifiedMobile = null;
+            const message = `JS2 Finance mobile verification code: ${code}. Valid for 5 minutes. Share it only with the staff member helping you verify your number.`;
+            customerOtpDraft.value = message;
+            customerOtpInput.value = '';
+            customerOtpPanel.classList.remove('hidden');
+            customerOtpStatus.textContent = 'Tap Send in your SMS app, then enter the code the customer received.';
+
+            const smsLink = document.createElement('a');
+            smsLink.href = `sms:+91${mobile}?body=${encodeURIComponent(message)}`;
+            document.body.appendChild(smsLink);
+            smsLink.click();
+            smsLink.remove();
+        });
+
+        function verifyCustomerOtp() {
+            const challenge = customerOtp;
+            const mobile = customerMobileInput.value.trim();
+            if (!challenge || challenge.uid !== auth.currentUser?.uid || challenge.mobile !== mobile) {
+                customerOtpStatus.textContent = 'Tap Send OTP to create a code for this number.';
+                return;
+            }
+            if (Date.now() >= challenge.expiresAt) {
+                clearCustomerOtpDraft();
+                customerOtpStatus.textContent = 'This code expired. Tap Send OTP for a new code.';
+                return;
+            }
+
+            const entered = customerOtpInput.value.trim();
+            if (!/^\d{6}$/.test(entered)) {
+                customerOtpStatus.textContent = 'Enter all 6 digits received by the customer.';
+                return;
+            }
+            if (entered !== challenge.code) {
+                challenge.attemptsLeft--;
+                if (challenge.attemptsLeft === 0) {
+                    clearCustomerOtpDraft();
+                    customerOtpStatus.textContent = 'Too many incorrect attempts. Tap Send OTP for a new code.';
+                } else {
+                    customerOtpStatus.textContent = 'The code does not match. Ask the customer to read the latest code again.';
+                }
+                return;
+            }
+
+            verifiedMobile = { number: mobile, uid: challenge.uid };
+            clearCustomerOtpDraft();
+            customerOtpStatus.textContent = 'Verified by staff via SMS.';
+        }
+
+        document.getElementById('verify-customer-otp').addEventListener('click', verifyCustomerOtp);
+        customerOtpInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                verifyCustomerOtp();
+            }
+        });
+
+        document.getElementById('copy-customer-otp').addEventListener('click', async () => {
+            const draft = customerOtpDraft.value;
+            if (!draft) return;
+            try {
+                await navigator.clipboard.writeText(draft);
+                if (customerOtpDraft.value === draft) {
+                    customerOtpStatus.textContent = 'Message copied. Paste it into the SMS app and send it to the customer.';
+                }
+            } catch (error) {
+                customerOtpDraft.focus();
+                customerOtpDraft.select();
+                customerOtpStatus.textContent = 'Copy the selected text and paste it into your SMS app.';
+            }
+        });
+
         customerForm.addEventListener('submit', async event => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -1839,6 +1990,12 @@
                 details.photoData = customerPhotoData;
             }
 
+            if (verifiedMobile?.number === details.mobile && verifiedMobile.uid === user.uid) {
+                details.mobileVerifiedAt = serverTimestamp();
+            } else if (customerId && details.mobile !== originalCustomerMobile) {
+                details.mobileVerifiedAt = null;
+            }
+
             submitButton.disabled = true;
             showLoading();
             try {
@@ -1864,6 +2021,7 @@
                     const accountNumber = await addCustomerWithNextAccountNumber(newCustomerRecord(details));
                     message = `New customer ${accountNumber} added!`;
                 }
+                resetCustomerOtp();
                 customerModalView.classList.add('hidden');
                 showCustomModal('Success', message);
             } catch (error) {
@@ -1976,7 +2134,9 @@
                 [...document.getElementById(selectId).options].find(option => option.value === value && value)?.text ?? value;
             const fields = [
                 ['Customer name', details.name], ['Location', details.location],
-                ['Mobile number', details.mobile], ['Loan amount', collectorCurrency.format(details.loanAmount)],
+                ['Mobile number', details.mobile],
+                ['Mobile verification', details.mobileVerifiedAt ? 'Verified by staff via SMS' : 'Not verified'],
+                ['Loan amount', collectorCurrency.format(details.loanAmount)],
                 ['Purpose of loan', optionLabel('loan-purpose', details.loanPurpose)], ['Loan date', details.loanDate],
                 ['Security name', details.securityName], ['Security relationship', optionLabel('security-relationship', details.securityRelationship)],
                 ['Security mobile number', details.securityMobile], ['Submitted by', submission.submittedByEmail],
@@ -2109,6 +2269,7 @@
                                 <p><strong>Account No.:</strong> ${customer.accountNumber}</p>
                                 <p><strong>Location:</strong> ${customer.location}</p>
                                 <p><strong>Mobile:</strong> ${customer.mobile}</p>
+                                <p><strong>Mobile verification:</strong> ${customer.mobileVerifiedAt ? 'Verified by staff via SMS' : 'Not verified'}</p>
                             </div>
                             <div class="bg-gray-100 p-4 rounded-lg">
                                 <h4 class="font-semibold text-lg">Loan Details</h4>
