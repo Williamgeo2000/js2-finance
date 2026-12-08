@@ -439,6 +439,11 @@
                                             </details>
                                         </div>
                                     </div>
+                                    <div id="customer-aadhaar-field" class="col-span-1">
+                                        <label for="customer-aadhaar" class="block text-sm font-medium text-gray-700">Aadhaar Number</label>
+                                        <input type="text" id="customer-aadhaar" inputmode="numeric" autocomplete="off" maxlength="12" pattern="[0-9]{12}" title="Enter exactly 12 digits" aria-describedby="customer-aadhaar-help" class="mt-1 block w-full rounded-md border-gray-300 p-2 shadow-sm">
+                                        <p id="customer-aadhaar-help" class="mt-1 text-xs text-gray-600">Enter 12 digits. Only the last four are saved.</p>
+                                    </div>
                                     <div class="col-span-1">
                                         <label for="loan-amount" class="block text-sm font-medium text-gray-700">Loan Amount</label>
                                         <input type="number" id="loan-amount" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
@@ -1006,6 +1011,7 @@
                 }
             } else {
                 currentUserRole = null;
+                document.getElementById('customer-aadhaar').value = '';
                 resetCustomerOtp();
                 allCustomers = [];
                 customersLoaded = false;
@@ -1568,6 +1574,7 @@
 
             const customerForm = document.getElementById('customer-form');
             customerForm.reset();
+            setNewCustomerRequirements(!customerId);
             resetCustomerOtp();
             resetCustomerPhoto(Boolean(customerId));
             const editPhoto = document.getElementById('edit-customer-photo');
@@ -1629,6 +1636,7 @@
 
         addCustomerBtn.addEventListener('click', () => openCustomerModal());
         closeCustomerModalBtn.addEventListener('click', () => {
+            document.getElementById('customer-aadhaar').value = '';
             resetCustomerOtp();
             customerModalView.classList.add('hidden');
         });
@@ -1693,6 +1701,10 @@
                 }, { merge: true });
                 return accountNumber;
             });
+        }
+
+        function maskedCustomerAadhaar(last4) {
+            return typeof last4 === 'string' && /^[0-9]{4}$/.test(last4) ? `XXXX XXXX ${last4}` : 'Not on file';
         }
 
         function newCustomerRecord(details) {
@@ -1812,6 +1824,13 @@
             });
             container.appendChild(image);
             image.src = data;
+        }
+
+        function setNewCustomerRequirements(isNew) {
+            document.getElementById('customer-aadhaar-field').classList.toggle('hidden', !isNew);
+            for (const id of ['customer-aadhaar', 'security-name', 'security-relationship', 'security-mobile']) {
+                document.getElementById(id).required = isNew;
+            }
         }
 
         const customerMobileInput = document.getElementById('mobile');
@@ -1979,7 +1998,25 @@
                 return;
             }
 
+            const verifiedThisNumber = verifiedMobile?.number === details.mobile && verifiedMobile.uid === user.uid;
             if (!customerId) {
+                if (!details.securityName || !details.securityRelationship || !/^\d{10}$/.test(details.securityMobile)) {
+                    showCustomModal('Missing Security Details', 'Enter the security name, relationship, and 10 digit mobile number.');
+                    return;
+                }
+
+                const aadhaarInput = form.elements['customer-aadhaar'];
+                if (!/^[0-9]{12}$/.test(aadhaarInput.value)) {
+                    aadhaarInput.setCustomValidity('Enter exactly 12 digits.');
+                    aadhaarInput.reportValidity();
+                    aadhaarInput.setCustomValidity('');
+                    return;
+                }
+                if (!verifiedThisNumber) {
+                    customerOtpStatus.textContent = 'Verify the customer’s mobile number by SMS OTP before saving.';
+                    document.getElementById('send-customer-otp').scrollIntoView({ block: 'nearest' });
+                    return;
+                }
                 if (customerPhotoLoading || !customerPhotoData) {
                     customerPhotoStatus.textContent = customerPhotoLoading
                         ? 'Wait for the photo to finish loading.'
@@ -1988,9 +2025,10 @@
                     return;
                 }
                 details.photoData = customerPhotoData;
+                details.aadhaarLast4 = aadhaarInput.value.slice(-4);
             }
 
-            if (verifiedMobile?.number === details.mobile && verifiedMobile.uid === user.uid) {
+            if (verifiedThisNumber) {
                 details.mobileVerifiedAt = serverTimestamp();
             } else if (customerId && details.mobile !== originalCustomerMobile) {
                 details.mobileVerifiedAt = null;
@@ -2021,6 +2059,7 @@
                     const accountNumber = await addCustomerWithNextAccountNumber(newCustomerRecord(details));
                     message = `New customer ${accountNumber} added!`;
                 }
+                form.elements['customer-aadhaar'].value = '';
                 resetCustomerOtp();
                 customerModalView.classList.add('hidden');
                 showCustomModal('Success', message);
@@ -2135,6 +2174,7 @@
             const fields = [
                 ['Customer name', details.name], ['Location', details.location],
                 ['Mobile number', details.mobile],
+                ['Aadhaar', maskedCustomerAadhaar(details.aadhaarLast4)],
                 ['Mobile verification', details.mobileVerifiedAt ? 'Verified by staff via SMS' : 'Not verified'],
                 ['Loan amount', collectorCurrency.format(details.loanAmount)],
                 ['Purpose of loan', optionLabel('loan-purpose', details.loanPurpose)], ['Loan date', details.loanDate],
@@ -2269,6 +2309,7 @@
                                 <p><strong>Account No.:</strong> ${customer.accountNumber}</p>
                                 <p><strong>Location:</strong> ${customer.location}</p>
                                 <p><strong>Mobile:</strong> ${customer.mobile}</p>
+                                <p><strong>Aadhaar:</strong> ${maskedCustomerAadhaar(customer.aadhaarLast4)}</p>
                                 <p><strong>Mobile verification:</strong> ${customer.mobileVerifiedAt ? 'Verified by staff via SMS' : 'Not verified'}</p>
                             </div>
                             <div class="bg-gray-100 p-4 rounded-lg">
