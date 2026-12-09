@@ -700,7 +700,7 @@
 
     <!-- Firebase SDKs -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { 
             initializeAuth,
             inMemoryPersistence,
@@ -1322,37 +1322,59 @@
          * Handles adding a new user from the form.
          * @param {Event} e The form submit event.
          */
-        userForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = e.target['user-email'].value;
-            const password = e.target['user-password'].value;
-            const role = e.target['user-role'].value;
+        userForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const submit = form.querySelector('button[type="submit"]');
+            if (currentUserRole !== 'admin' || !auth.currentUser || submit.disabled) return;
+            const email = form.elements['user-email'].value.trim();
+            const password = form.elements['user-password'].value;
+            const role = form.elements['user-role'].value;
 
             if (password.length < 6) {
                 showCustomModal('Invalid Password', 'Password must be at least 6 characters long.');
                 return;
             }
-            
-            showLoading();
-            try {
-                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                const uid = userCredential.user.uid;
 
-                await setDoc(doc(db, 'users', uid), {
-                    email,
+            submit.disabled = true;
+            showLoading();
+            let provisioningApp;
+            let newUser;
+            try {
+                // Keep Firestore writes authenticated as the administrator.
+                provisioningApp = initializeApp(firebaseConfig, 'staff-account-provisioning');
+                const provisioningAuth = initializeAuth(provisioningApp, { persistence: inMemoryPersistence });
+                const credential = await createUserWithEmailAndPassword(provisioningAuth, email, password);
+                newUser = credential.user;
+                await setDoc(doc(db, 'users', newUser.uid), {
+                    email: newUser.email,
                     role,
                     createdAt: new Date()
                 });
-                showCustomModal('Success', `New user "${email}" added with role "${role}"!`);
+                showCustomModal('Success', `New user "${newUser.email}" added with role "${role}"!`);
                 userModalView.classList.add('hidden');
             } catch (error) {
-                console.error("Error adding user:", error);
-                showCustomModal('Error', `Failed to add user: ${error.message}`);
+                console.error('Error adding user:', error);
+                let message = `Failed to add user: ${error.message}`;
+                if (newUser && error.code === 'permission-denied') {
+                    try {
+                        await deleteFirebaseAuthUser(newUser);
+                    } catch (cleanupError) {
+                        console.error('Could not roll back the new sign-in account:', cleanupError);
+                        message += ' The sign-in account may need to be removed in Firebase Authentication.';
+                    }
+                }
+                showCustomModal('Error', message);
             } finally {
+                try {
+                    if (provisioningApp) await deleteApp(provisioningApp);
+                } catch (error) {
+                    console.error('Could not close account provisioning:', error);
+                }
+                submit.disabled = false;
                 hideLoading();
             }
         });
-
 
         // --- Customer Management ---
 
@@ -2565,61 +2587,73 @@
          * Adds a new payment to a customer's ledger.
          * @param {Event} e The form submit event.
          */
-        addPaymentForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (!currentCustomerId) return;
-            
-            const paymentAmount = parseFloat(e.target['payment-amount'].value);
-            if (isNaN(paymentAmount) || paymentAmount <= 0) {
+        addPaymentForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const submit = form.querySelector('button[type="submit"]');
+            const customerId = currentCustomerId;
+            const user = auth.currentUser;
+            if (!customerId || !user?.email || submit.disabled) return;
+
+            const paymentInput = form.elements['payment-amount'];
+            const paymentAmount = Number(paymentInput.value);
+            if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
                 showCustomModal('Invalid Amount', 'Please enter a valid payment amount.');
                 return;
             }
-            
+
+            submit.disabled = true;
             showLoading();
             try {
-                const paymentsColRef = collection(db, 'customers', currentCustomerId, 'payments');
-                await addDoc(paymentsColRef, {
-                    amount: paymentAmount,
-                    timestamp: new Date(),
-                    collector: auth.currentUser.email,
-                    method: 'Manual Entry'
+                const customerRef = doc(db, 'customers', customerId);
+                const paymentRef = doc(collection(customerRef, 'payments'));
+                const updatedData = await runTransaction(db, async transaction => {
+                    if (auth.currentUser?.uid !== user.uid) throw new Error('Your sign-in changed.');
+                    const customerDoc = await transaction.get(customerRef);
+                    const customer = customerDoc.data();
+                    if (!customer || !Number.isFinite(customer.balance)) {
+                        throw new Error('The customer balance could not be found.');
+                    }
+
+                    const balance = customer.balance - paymentAmount;
+                    const status = balance <= 0 ? 'Paid' : 'Ongoing';
+                    transaction.set(paymentRef, {
+                        amount: paymentAmount,
+                        timestamp: serverTimestamp(),
+                        collector: user.email,
+                        method: 'Manual Entry'
+                    });
+                    transaction.update(customerRef, {
+                        balance,
+                        status,
+                        lastPaymentDate: serverTimestamp(),
+                        lastPaymentId: paymentRef.id
+                    });
+                    return { ...customer, balance };
                 });
-                
-                const customerRef = doc(db, 'customers', currentCustomerId);
-                const customerDoc = await getDoc(customerRef);
-                const currentBalance = customerDoc.data().balance;
-                const newBalance = currentBalance - paymentAmount;
-                
-                let newStatus = 'Ongoing';
-                if (newBalance <= 0) {
-                    newStatus = 'Paid';
+
+                if (auth.currentUser?.uid !== user.uid) return;
+                if (currentCustomerId === customerId && !ledgerModalView.classList.contains('hidden')) {
+                    paymentInput.value = '';
+                    document.getElementById('customer-details').innerHTML = `
+                        <p><strong>Account:</strong> ${updatedData.accountNumber}</p>
+                        <p><strong>Loan Amount:</strong> Rs. ${updatedData.loanAmount.toFixed(2)}</p>
+                        <p><strong>Weekly Collection:</strong> Rs. ${(updatedData.weeklyCollectionAmount || 0).toFixed(2)} (for 24 weeks)</p>
+                        <p><strong>Current Balance:</strong> Rs. ${updatedData.balance.toFixed(2)}</p>
+                    `;
                 }
-                
-                await updateDoc(customerRef, {
-                    balance: newBalance,
-                    status: newStatus,
-                    lastPaymentDate: new Date(),
-                });
-                
-                e.target['payment-amount'].value = '';
                 showCustomModal('Success', 'Payment recorded and customer balance updated!');
-                
-                const updatedCustomerDoc = await getDoc(customerRef);
-                const updatedData = updatedCustomerDoc.data();
-                document.getElementById('customer-details').innerHTML = `
-                    <p><strong>Account:</strong> ${updatedData.accountNumber}</p>
-                    <p><strong>Loan Amount:</strong> Rs. ${updatedData.loanAmount.toFixed(2)}</p>
-                    <p><strong>Weekly Collection:</strong> Rs. ${(updatedData.weeklyCollectionAmount || 0).toFixed(2)} (for 24 weeks)</p>
-                    <p><strong>Current Balance:</strong> Rs. ${updatedData.balance.toFixed(2)}</p>
-                `;
             } catch (error) {
-                console.error("Error adding payment:", error);
-                showCustomModal('Error', 'Failed to add payment.');
+                console.error('Error adding payment:', error);
+                if (auth.currentUser?.uid === user.uid) {
+                    showCustomModal('Error', 'Failed to add payment.');
+                }
             } finally {
+                submit.disabled = false;
                 hideLoading();
             }
         });
-        
+
         /**
          * Generates a PDF receipt for the last payment.
          */
