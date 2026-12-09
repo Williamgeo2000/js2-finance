@@ -1237,6 +1237,13 @@
             }
         }
 
+        function isProtectedUser(user) {
+            const address = 'williamgeo2000@gmail.com';
+            return user.id === 'j107YMDQxZWjq8PlaKWi0fJ53CJ2'
+                || String(user.id ?? '').trim().toLowerCase() === address
+                || String(user.email ?? '').trim().toLowerCase() === address;
+        }
+
         /**
          * Renders the list of users in the user management view.
          * @param {Array} users The array of user objects.
@@ -1254,7 +1261,7 @@
                     </div>
                     <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
                         ${user.role === 'collector' ? '<span class="collector-presence" role="status"></span>' : ''}
-                        <button data-id="${user.id}" class="delete-user-btn px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">Delete</button>
+                        ${isProtectedUser(user) ? '' : `<button data-id="${user.id}" class="delete-user-btn px-3 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">Delete</button>`}
                     </div>
                 `;
                 const badge = userCard.querySelector('.collector-presence');
@@ -1278,6 +1285,9 @@
          */
         async function deleteUser(userId) {
             if (currentUserRole !== 'admin') return;
+            const user = allUsers.find(item => item.id === userId);
+            if (!user || isProtectedUser(user)) return;
+
             showLoading();
             try {
                 await deleteDoc(doc(db, 'users', userId));
