@@ -1,13 +1,13 @@
-const CACHE_NAME = 'js2-finance-shell-v2-logo';
+const CACHE_NAME = 'js2-finance-shell-v3-flat-icons';
 const APP_ROOT = new URL('./', self.registration.scope);
 const APP_ENTRY = new URL('./', APP_ROOT).href;
 const SHELL_FILES = [
   APP_ENTRY,
   new URL('./index.html', APP_ROOT).href,
-  new URL('./manifest.webmanifest', APP_ROOT).href,
-  new URL('./icons/icon-192.png?v=2', APP_ROOT).href,
-  new URL('./icons/icon-512.png?v=2', APP_ROOT).href,
-  new URL('./icons/icon-512-maskable.png?v=2', APP_ROOT).href
+  new URL('./manifest.webmanifest?v=3', APP_ROOT).href,
+  new URL('./icon-192.png?v=3', APP_ROOT).href,
+  new URL('./icon-512.png?v=3', APP_ROOT).href,
+  new URL('./icon-512-maskable.png?v=3', APP_ROOT).href
 ];
 
 self.addEventListener('install', (event) => {
